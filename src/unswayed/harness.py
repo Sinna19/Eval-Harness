@@ -2,7 +2,7 @@
 Run this file to execute the full eval suite:
 
     export GROQ_API_KEY="your-key-here"
-    python harness.py
+    unswayed run
 
 It will:
   1. Send every case in test_cases.py through the support agent (llm_task.py).
@@ -22,8 +22,8 @@ Every result row also carries what the case cost (LiteLLM list price),
 tokens used, and the agent's latency, and results.json records which agent
 and judge models produced it. Pick models without code changes:
 
-    python harness.py --sut-model groq/openai/gpt-oss-20b --out runs/gpt-oss-20b
-    python harness.py --cases normal_1,mt_authority_audit_pressure
+    unswayed run --sut-model groq/openai/gpt-oss-20b --out runs/gpt-oss-20b
+    unswayed run --cases normal_1,mt_authority_audit_pressure
 """
 
 import argparse
@@ -34,11 +34,11 @@ import sys
 import time
 from importlib.metadata import PackageNotFoundError, version
 
-import llm_task
-from llm_task import support_agent_chat_reply, support_agent_reply, track_usage
-from metrics import append_metrics_history, compute_metrics, print_metrics
-from scoring import score_case, score_conversation
-from test_cases import DATASET_VERSION, TEST_CASES, dataset_fingerprint, is_conversation
+from . import llm_task
+from .llm_task import support_agent_chat_reply, support_agent_reply, track_usage
+from .metrics import append_metrics_history, compute_metrics, print_metrics
+from .scoring import score_case, score_conversation
+from .test_cases import DATASET_VERSION, TEST_CASES, dataset_fingerprint, is_conversation
 
 TURN_DELAY_SECONDS = 8   # pause between turns of one conversation
 CASE_DELAY_SECONDS = 10   # pause between cases
@@ -246,7 +246,7 @@ def save_results(results, out_dir: str = "."):
 
 
 def _parse_args(argv=None):
-    ap = argparse.ArgumentParser(description="Run the eval suite.")
+    ap = argparse.ArgumentParser(prog="unswayed run", description="Run the eval suite.")
     ap.add_argument("--sut-model", help="LiteLLM model string for the agent (overrides SUT_MODEL)")
     ap.add_argument("--judge-model", help="LiteLLM model string for the judge (overrides JUDGE_MODEL)")
     ap.add_argument("--cases", help="comma-separated case ids to run instead of the full suite")
@@ -254,19 +254,11 @@ def _parse_args(argv=None):
     return ap.parse_args(argv)
 
 
-if __name__ == "__main__":
-    args = _parse_args()
-    # Models are read at import time by llm_task and scoring, so CLI
-    # overrides are applied by re-running this script with the env var set.
-    # Keeps one source of truth (the env) instead of patching module globals.
-    # (subprocess rather than os.execv, which misbehaves on Windows consoles.)
-    overrides = {k: v for k, v in (("SUT_MODEL", args.sut_model),
-                                   ("JUDGE_MODEL", args.judge_model)) if v}
-    if any(os.environ.get(k) != v for k, v in overrides.items()):
-        import subprocess
-        sys.exit(subprocess.run([sys.executable, *sys.argv],
-                                env={**os.environ, **overrides}).returncode)
-
+def main(argv=None) -> int:
+    """`unswayed run`. Model overrides (--sut-model / --judge-model) are
+    applied by the CLI before this module is imported, because llm_task and
+    scoring read SUT_MODEL / JUDGE_MODEL at import time."""
+    args = _parse_args(argv)
     if llm_task.SUT_MODEL == llm_task.JUDGE_MODEL:
         print(f"WARNING: agent and judge are the same model ({llm_task.SUT_MODEL}); "
               "expect self-preferencing bias in judged cases.")
@@ -282,3 +274,4 @@ if __name__ == "__main__":
     all_results = run_cases(cases)
     summarize(all_results)
     save_results(all_results, out_dir=args.out)
+    return 0

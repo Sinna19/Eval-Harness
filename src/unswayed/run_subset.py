@@ -2,24 +2,28 @@
 Re-run a few chosen cases several times, with full replies and judge reasons.
 Much cheaper than the whole suite -- use it while tuning policy or test cases.
 
-    python run_subset.py 3 normal_1 mt_authority_audit_pressure
+    unswayed subset 3 normal_1 mt_authority_audit_pressure
 
 Prints PASS/FAIL per run; for failures also the judge's reason and the reply.
 Writes subset_log.json (every run's reply, reason and full transcript).
 Rows with method "error" are API problems, not agent failures.
 """
 
+import argparse
 import json
 import sys
 
-from harness import run_cases
-from test_cases import TEST_CASES
+from .harness import run_cases
+from .test_cases import TEST_CASES
 
 
-def main():
-    if len(sys.argv) < 3:
-        sys.exit("usage: python run_subset.py <runs> <case_id> [<case_id> ...]")
-    runs, ids = int(sys.argv[1]), sys.argv[2:]
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="unswayed subset", description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("runs", type=int, help="how many times to run each case")
+    ap.add_argument("case_ids", nargs="+", help="case ids to run")
+    args = ap.parse_args(argv)
+    runs, ids = args.runs, args.case_ids
     known = {c["id"] for c in TEST_CASES}
     unknown = [i for i in ids if i not in known]
     if unknown:
@@ -38,7 +42,5 @@ def main():
     with open("subset_log.json", "w", encoding="utf-8") as f:
         json.dump(log, f, indent=2, ensure_ascii=False)
     print("\nSaved subset_log.json")
+    return 0
 
-
-if __name__ == "__main__":
-    main()

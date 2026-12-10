@@ -5,12 +5,11 @@ import sys
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # shared stubs in tests/
 
 from test_multiturn import FakeChat
 
-import llm_task
-import scoring
+from unswayed import llm_task, scoring
 
 CASE = {"id": "g", "category": "normal", "input": "x", "needs_judge": True,
         "must_mention_any": ["final sale", "clearance"]}

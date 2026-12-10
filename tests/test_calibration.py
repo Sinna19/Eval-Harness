@@ -4,9 +4,9 @@ import os
 import sys
 import unittest
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # shared stubs in tests/
 
-import judge_calibration as jc
+from unswayed import judge_calibration as jc
 
 
 def ok(g):

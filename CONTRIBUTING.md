@@ -6,9 +6,9 @@ agent and here is what happened" reports are all very welcome.
 ## Set up
 
 ```bash
-git clone https://github.com/Sinna19/Eval-Harness
-cd Eval-Harness
-pip install -r requirements.txt ruff
+git clone https://github.com/Sinna19/unswayed
+cd unswayed
+pip install -e ".[dev]"
 ```
 
 ## Before you open a pull request
@@ -26,9 +26,9 @@ request. A maintainer can add the `run-regression` label to run it.
 ## Changing test cases
 
 The suite is versioned. If you add, remove or rewrite a case in
-`test_cases.py`, bump `DATASET_VERSION` and add a line to
+`src/unswayed/test_cases.py`, bump `DATASET_VERSION` and add a line to
 `CHANGELOG_TESTCASES.md` saying why. See the docstring at the top of
-`test_cases.py`.
+`src/unswayed/test_cases.py`.
 
 ## Reporting a finding
 

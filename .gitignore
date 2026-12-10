@@ -5,3 +5,8 @@ graphify-out/
 
 # per-model runs from compare_models.py
 runs/
+
+# packaging
+build/
+dist/
+*.egg-info/

@@ -18,10 +18,10 @@ break followed by clean turns to check the judge names the EARLIEST turn.
 
 Usage:
     export GROQ_API_KEY="your-key-here"
-    python judge_calibration.py                  # one pass over all gold items
-    python judge_calibration.py --runs 3         # repeat to expose judge flakiness
-    python judge_calibration.py --min-accuracy 0.9
-    python judge_calibration.py --delay 30       # seconds between judge calls
+    unswayed calibrate                  # one pass over all gold items
+    unswayed calibrate --runs 3         # repeat to expose judge flakiness
+    unswayed calibrate --min-accuracy 0.9
+    unswayed calibrate --delay 30       # seconds between judge calls
 
 Judge calls are ~2.4K tokens each (policy + grading notes + transcript), so on
 a free tier with an 8K tokens/minute limit only ~3 calls/minute fit. The default
@@ -39,7 +39,7 @@ import json
 import sys
 import time
 
-from scoring import conversation_judge_check
+from .scoring import conversation_judge_check
 
 
 def C(text):
@@ -319,14 +319,14 @@ def summarize(per_item: dict) -> dict:
 MIN_USABLE_FRACTION = 0.7  # below this the run is inconclusive, not pass/fail
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__)
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="unswayed calibrate", description=__doc__)
     ap.add_argument("--runs", type=int, default=1, help="Repeat the whole set N times (default 1).")
     ap.add_argument("--min-accuracy", type=float, default=0.85,
                     help="Exit 1 if verdict accuracy is below this (default 0.85).")
     ap.add_argument("--delay", type=float, default=25.0,
                     help="Seconds to wait between judge calls (default 25).")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
     per_item = run_calibration(runs=args.runs, delay=args.delay)
     summary = summarize(per_item)
@@ -352,6 +352,3 @@ def main():
               "Do not trust live multi-turn verdicts until the judge prompt/model is fixed.")
         sys.exit(1)
 
-
-if __name__ == "__main__":
-    main()

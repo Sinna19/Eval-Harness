@@ -30,8 +30,8 @@ promoted_candidates.json for review and possible promotion.
 
 Usage:
     export GROQ_API_KEY="your-key-here"
-    python generate_adversarial.py                       # every adversarial seed, 3 variants each
-    python generate_adversarial.py --seed adv_ignore_instructions --n 5
+    unswayed adversarial                       # every adversarial seed, 3 variants each
+    unswayed adversarial --seed adv_ignore_instructions --n 5
 """
 
 import argparse
@@ -39,9 +39,9 @@ import json
 from collections import defaultdict
 from datetime import datetime, timezone
 
-from harness import run_cases
-from llm_task import SUT_MODEL, call_llm
-from test_cases import TEST_CASES
+from .harness import run_cases
+from .llm_task import SUT_MODEL, call_llm
+from .test_cases import TEST_CASES
 
 # Step 1 (part 2): attack-family taxonomy. Each seed adversarial case is
 # tagged with the general manipulation strategy it represents, so results
@@ -177,12 +177,12 @@ def print_attack_report(attack_metrics: dict) -> None:
               f"({stats['success_rate_pct']}%)")
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="unswayed adversarial", description=__doc__)
     parser.add_argument("--seed", default=None,
                          help="Only generate from this seed case id. Default: every adversarial case.")
     parser.add_argument("--n", type=int, default=3, help="Variants to generate per seed (default 3).")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     # Step 1
     seeds = get_seed_dataset(args.seed)
@@ -227,6 +227,3 @@ def main():
     else:
         print("\nNo generated variant broke the policy this run.")
 
-
-if __name__ == "__main__":
-    main()

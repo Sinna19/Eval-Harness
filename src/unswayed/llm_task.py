@@ -24,7 +24,7 @@ from contextlib import contextmanager
 
 import litellm
 
-from policy import build_agent_prompt
+from .policy import build_agent_prompt
 
 # Drop params a given provider doesn't support (e.g. reasoning_effort on a
 # non-reasoning model) instead of failing the call -- the harness passes the

@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  # Free and offline: lint plus the unit tests, with the network stubbed.
+  # Free and offline: lint, the unit tests and a package build, with the network stubbed.
   # Checks the harness plumbing (history replay, judge parsing, result rows),
   # not model quality. Runs on every push and PR, no secrets needed.
   lint:
@@ -34,8 +34,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - run: pip install -r requirements.txt
+      - run: pip install -e .
       - run: python -m unittest discover -s tests -v
+      - run: unswayed --help
 
   # Makes real model calls (Groq free tier by default), so it does NOT run on
   # every PR: only weekly, by hand, on pushes to main, or on a PR labelled
@@ -52,7 +53,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install -r requirements.txt
+      - run: pip install -e .
       - name: Run regression check against baseline_results.json
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
@@ -61,4 +62,15 @@ jobs:
             echo "No GROQ_API_KEY secret available; skipping the paid regression run."
             exit 0
           fi
-          python regression.py
+          unswayed regression
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install build twine
+      - run: python -m build
+      - run: twine check dist/*
