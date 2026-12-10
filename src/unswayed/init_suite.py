@@ -32,7 +32,11 @@ def available() -> list:
 
 
 def main(argv=None) -> int:
-    names = available()
+    try:
+        names = available()
+    except FileNotFoundError as e:
+        print(f"unswayed init: {e}", file=sys.stderr)
+        return 1
     ap = argparse.ArgumentParser(
         prog="unswayed init",
         description="Copy an example suite to start your own from.")

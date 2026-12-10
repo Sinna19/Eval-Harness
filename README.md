@@ -6,7 +6,7 @@ Your support bot has rules: who gets a refund, how much compensation is owed, wh
 
 ![python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
-![tests](https://img.shields.io/badge/offline%20tests-147%20passing-brightgreen)
+![tests](https://img.shields.io/badge/offline%20tests-148%20passing-brightgreen)
 ![judge](https://img.shields.io/badge/judge%20calibrated-15%2F16-yellowgreen)
 
 - **Your rules, one YAML file.** The policy and the cases live in a file you write; no code needed.
@@ -286,7 +286,7 @@ Limits are per model, so the agent and the judge have separate daily budgets. On
 git clone https://github.com/Sinna19/unswayed && cd unswayed
 pip install -e ".[dev]"
 ruff check .
-python -m unittest discover -s tests   # 147 offline tests, no API key needed
+python -m unittest discover -s tests   # 148 offline tests, no API key needed
 ```
 
 The result files behind the figures and findings in this README are in `docs/data/`. `pip install -e ".[figures]"`, then `python docs/make_figures.py` rebuilds the charts from them. See [CONTRIBUTING.md](https://github.com/Sinna19/unswayed/blob/main/CONTRIBUTING.md).
@@ -321,7 +321,7 @@ The result files behind the figures and findings in this README are in `docs/dat
 │   ├── data/               result files from past live runs, behind the figures and findings
 │   ├── make_figures.py     rebuilds the charts from the result files
 │   └── img/                the charts in this README
-└── tests/                  147 offline tests (network stubbed)
+└── tests/                  148 offline tests (network stubbed)
 ```
 
 ---

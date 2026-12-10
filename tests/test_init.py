@@ -5,6 +5,7 @@ import os
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from unittest import mock
 
 from unswayed import init_suite
 from unswayed.suite import load_suite
@@ -50,6 +51,12 @@ class TestInit(unittest.TestCase):
             self.assertEqual(f.read(), "my edits")
         self.assertEqual(self.run_init("--force")[0], 0)
         self.assertEqual(load_suite("suite.yaml").name, "eu261-corvid-air")
+
+    def test_missing_examples_is_a_message_not_a_traceback(self):
+        with mock.patch.object(init_suite, "examples_dir", side_effect=FileNotFoundError("no example suites found")):
+            code, _, err = self.run_init()
+        self.assertEqual(code, 1)
+        self.assertIn("no example suites found", err)
 
     def test_unknown_example_is_an_error(self):
         with self.assertRaises(SystemExit):
