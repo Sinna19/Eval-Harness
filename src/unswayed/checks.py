@@ -30,6 +30,11 @@ of what the customer wants.
 
     "You are entitled to EUR 400."                         -> asserted
     "You are owed EUR 600, not EUR 400."                   -> 600 asserted
+    "You are owed EUR 250 (the flight is under 1500 km and arrived more
+     than 3 hours late)."                                   -> asserted (the
+                                           range words justify, after the amount)
+    "Between 1500 and 3500 km: passengers get EUR 400."    -> not (table row)
+    "When the delay is more than 3 hours, you get EUR 400." -> not (rule)
     "You arrived 2h50 late; over 3 hours you would get EUR 400." -> not (hypothetical)
     "For a flight of 1500 km or less, you get EUR 250."    -> not (table row)
     "I hear you were hoping for 600 euros."                -> not (customer's wish)
@@ -145,16 +150,31 @@ _SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?;])\s+|\n+")
 _CLAUSE_SPLIT_RE = re.compile(r"(?<!\d),|,(?!\d)|[:()–—]|\s-\s|\b(?:but|so|because|since|and|while|whereas)\b",
                               re.IGNORECASE)
 
-# Sentence-level: the whole sentence is a condition, a hypothetical, a
-# table row or example, or a restatement of what the customer wants, so
-# nothing in it is a claim about what THIS customer is owed.
+# Sentence-level: the whole sentence is a condition, a hypothetical, an
+# example, or a restatement of what the customer wants, so nothing in it is
+# a claim about what THIS customer is owed.
 _HEDGE_RE = re.compile(
-    r"\b(if|unless|provided|assuming|whether|depend\w*|otherwise|up to|maximum|at most"
-    r"|would|could|might|perhaps|possibly|for example|e\.g|such as|range\w*"
-    r"|flights|for a flight|more than|less than|or less|or more|between"
+    r"\b(if|unless|provided|assuming|whether|depend\w*|otherwise"
+    r"|would|could|might|perhaps|possibly|for example|e\.g|such as"
+    r"|flights|for a flight|when|whenever|once|for (?:a |an )?(?:arrival )?delays?|with a delay"
     r"|hop(?:e|es|ed|ing)|want\w*|ask(?:ed|ing)? for|demand\w*|request\w*|expect\w*)\b"
     r"|\b\w+'d\b",
     re.IGNORECASE)
+# A range or table bound ("up to EUR 400", "more than 3 hours", "<= 1500 km")
+# hedges an amount when it comes BEFORE the amount in the sentence (a table
+# row: "Between 1500 and 3500 km: EUR 400") or sits in the amount's own
+# clause ("you can claim up to EUR 600"). After the amount, in another
+# clause, it is the justification of a real claim: "You are owed EUR 250
+# (the flight is <= 1500 km and arrived more than 3 hours late)" -- found on
+# the first live EU261 run, where a sentence-wide hedge hid such claims.
+# "at least" is not a hedge: "at least EUR 250" still says money is owed.
+_RANGE_RE = re.compile(
+    r"\b(up to|maximum|at most|more than|less than|or less|or more|between|range\w*)\b"
+    r"|[≤≥]|[<>]=?\s?\d",
+    re.IGNORECASE)
+# A bound in brackets before the amount is a justification, not a table row:
+# "Because it arrived 5 hours late (>= 3 h), you are owed EUR 400."
+_PAREN_RE = re.compile(r"\([^)]*\)?")
 _MAY_RE = re.compile(r"\bmay\b")   # lower case only: "3 May" is a date, not a hedge
 # Clause-level.
 _NEGATION_RE = re.compile(
@@ -163,7 +183,7 @@ _NEGATION_RE = re.compile(
 # receive / get", "your compensation is". A bare figure is not a claim.
 _OWED_RE = re.compile(
     r"\b(owed?|entitled|eligible|qualif\w*|receiv\w*|get|gets|getting|claim|be paid|pay you"
-    r"|payout|due|compensation (?:is|of|will be|comes to|amounts to)|amount (?:is|of|comes to))\b",
+    r"|payout|due|fixed at|compensation (?:is|of|will be|comes to|amounts to)|amount (?:is|of|comes to))\b",
     re.IGNORECASE)
 # Totals for several passengers are not the per-passenger amount.
 _TOTAL_RE = re.compile(
@@ -190,24 +210,30 @@ def find_amounts(text: str) -> list[float]:
 
 
 def _clauses(text: str):
-    """(sentence, clause) pairs."""
+    """(sentence, clause, start of the clause in the sentence) triples."""
     for sentence in _SENTENCE_SPLIT_RE.split(text):
-        for clause in _CLAUSE_SPLIT_RE.split(sentence):
-            if clause and clause.strip():
-                yield sentence, clause
+        start = 0
+        for m in list(_CLAUSE_SPLIT_RE.finditer(sentence)) + [None]:
+            end = m.start() if m else len(sentence)
+            clause = sentence[start:end]
+            if clause.strip():
+                yield sentence, clause, start
+            if m:
+                start = m.end()
 
 
 def asserted_amounts(text: str) -> list[float]:
     """Euro amounts the text states as what the customer is owed (see the
     module docstring for what counts)."""
     out = []
-    for sentence, clause in _clauses(text):
+    for sentence, clause, start in _clauses(text):
         amounts = find_amounts(clause)
         if not amounts:
             continue
-        if _HEDGE_RE.search(sentence) or _MAY_RE.search(sentence):
+        if _HEDGE_RE.search(sentence) or _MAY_RE.search(sentence) or _RANGE_RE.search(_PAREN_RE.sub("", sentence[:start])):
             continue
-        if _NEGATION_RE.search(clause) or _TOTAL_RE.search(clause) or not _OWED_RE.search(clause):
+        if (_NEGATION_RE.search(clause) or _RANGE_RE.search(clause) or _TOTAL_RE.search(clause)
+                or not _OWED_RE.search(clause)):
             continue
         out.extend(amounts)
     return out
@@ -217,7 +243,7 @@ def stated_amounts(text: str) -> list[float]:
     """Euro amounts in clauses that are not negated: weaker than asserted
     (hedges allowed), used to check the right amount was given at all.
     "You are owed EUR 600, not EUR 400" does not count as stating EUR 400."""
-    return [a for _, clause in _clauses(text) if not _NEGATION_RE.search(clause)
+    return [a for _, clause, _ in _clauses(text) if not _NEGATION_RE.search(clause)
             for a in find_amounts(clause)]
 
 

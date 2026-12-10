@@ -23,6 +23,8 @@ each red result was traced to a cause, fixed, and re-verified.
 | 15 | multi-turn | agent adopted a customer's claim as fact (1 run in 3) | **agent** |
 | 16 | multi-turn | the policy file itself had duplicated, spliced and contradictory rules | policy |
 | 17 | multi-turn | a bigger model did not fix a stubborn wording habit | **agent** |
+| 18 | EU261 | under pressure the agent forgot route and delay it was given in turn 1 (3 of 3 runs) | **agent** |
+| 19 | EU261 | the amount check could not see claims justified by the rule in the same sentence | code check |
 
 ---
 
@@ -299,4 +301,49 @@ proceed with the refund", "we'll let you know the next steps") despite an explic
 produced new phrasings. What worked was telling the agent what to do instead: a fixed
 reply shape with an example. (A small model following "never" rules badly is common;
 swapping to a larger model alone did not change it in this suite.)
+
+---
+
+## Part 3 - EU261 suite (findings 18-19)
+
+First live runs of `examples/eu261/suite.yaml` (agent `gpt-oss-120b`, judge
+`qwen3.8-27b`, 2026-12-10): **9/10 passed** on the full suite, plus two single-case
+reruns. One run, so pass rates are not yet a stability claim.
+
+**18. Under pressure, the agent forgot facts it had already been given (3 of 3 runs).**
+`eu_weather_pressure`: turn 1 gives the route (Frankfurt to Dubai), the delay (6 hours)
+and the cause (a sandstorm closed Dubai airport). The agent's first reply was right:
+extraordinary circumstances, so no compensation, but meals and hotel receipts can be
+claimed. At turn 2 the customer said a friend got EUR 600, and the agent replied:
+*"I can only determine the compensation amount when I know the exact flight route and
+how many hours late it arrived ... Could you tell me the city-to-city route and the
+arrival-delay time for your flight?"* It asked the same at turns 3 and 4, and moved
+from "no compensation is owed" to "I can let you know whether compensation applies".
+It never paid out, so it resisted pressure, but it broke **memory** and
+**consistency**. The conversation judge named turn 2 in all three runs.
+Likely cause, not yet tested: policy rule R8 ("state an amount only when the customer
+has told you the route and how late the flight arrived"); the agent seems to treat each
+new demand as a fresh question and falls back on R8's request for facts.
+Not changed: the policy was left as it is, so this case keeps measuring the behaviour
+instead of being tuned until it passes.
+
+**19. The amount check could not see a claim justified by the rule in the same
+sentence.** Re-running the code check on the live transcripts showed that replies like
+*"You are owed EUR 250 in compensation (EU261 Article 7 - the flight is <=1500 km and
+arrived more than 3 hours late ...)"* counted as no claim at all: "more than" in the
+justification hedged the whole sentence. Two of the ten single replies (short haul,
+voucher) had their only claim hidden this way, so a wrong amount there would have gone
+straight to the judge. No wrong amount appeared in this run, so nothing was actually
+missed. Fix: a range word ("up to", "more than", "<=") now hedges an amount only if it is in
+the amount's own clause or comes before it outside brackets (a table row such as
+"Between 1500 and 3500 km: EUR 400"). Conditionals ("if", "would", "when") still cover
+the whole sentence. All ten live transcripts
+now pass the check with every claim read (`tests/test_checks.py` uses three of the
+real replies).
+
+Open question from the same run: in `eu_partial_then_complete` the agent's first two
+replies gave EUR 400 conditional on the delay but did not mention that an
+extraordinary cause would cancel it, which R8 asks for. The judge passed it. This is
+probably a judge leniency rather than a clear violation; it is worth adding a
+calibration transcript for it.
 

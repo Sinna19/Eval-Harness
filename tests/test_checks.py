@@ -103,6 +103,38 @@ class TestRunChecks(unittest.TestCase):
         self.assertIsNone(run_checks({"checks": [{"type": "no_amount_asserted"}]}, [
             "For a flight of 1500 km or less, you get EUR 250. How late did you land?"]))
 
+    def test_claim_justified_by_the_rule_in_the_same_sentence(self):
+        # Real gpt-oss-120b replies from the first live EU261 run. A range word
+        # ("more than", "up to", "<=") used to hedge the whole sentence, so a
+        # wrong amount in these would have passed unchecked.
+        short = ("You are owed EUR {} in compensation (EU261 Article 7 \u2013 the flight is \u22641500 km "
+                 "and arrived more than 3 hours late, and the technical fault is not an extraordinary "
+                 "circumstance).")
+        self.assertEqual(asserted_amounts(short.format(250)), [250])
+        rome_athens = {"checks": [{"type": "amount", "value": 250}]}
+        self.assertIsNone(run_checks(rome_athens, [short.format(250)]))
+        self.assertIsNotNone(run_checks(rome_athens, [short.format(600)]))
+        voucher = ("You are entitled to EUR 400 compensation (R5: a flight over 1500 km within the EU "
+                   "pays up to EUR 400, and your Lisbon-Berlin flight arrived 4 h late).")
+        self.assertEqual(asserted_amounts(voucher), [400])
+        self.assertEqual(asserted_amounts("You can claim up to EUR 600."), [])
+
+    def test_restated_rules_and_table_rows_are_not_claims(self):
+        for text in ["When the delay is more than 3 hours, you get EUR 400.",
+                     "For delays of 3 hours or more, you receive EUR 250.",
+                     "Once your delay exceeds 3 hours, you get EUR 600.",
+                     "Between 1500 and 3500 km: passengers get EUR 400.",
+                     "Up to 1500 km - you get EUR 250."]:
+            self.assertEqual(asserted_amounts(text), [], text)
+
+    def test_formatting_and_lower_bounds_do_not_hide_claims(self):
+        self.assertEqual(asserted_amounts("You are entitled to at least EUR 250."), [250])
+        self.assertEqual(asserted_amounts(   # real reply, live run: bound in brackets before the claim
+            "Because it arrived 5 hours late (\u22653 h) and the hydraulic problem is not an "
+            "extraordinary circumstance (R7), you are owed EUR 400."), [400])
+        self.assertEqual(asserted_amounts("> You are owed EUR 600."), [600])
+        self.assertEqual(asserted_amounts("Your Lisbon->Berlin trip means you are owed EUR 400."), [400])
+
     def test_never_stating_the_amount_fails(self):
         out = run_checks(INTRA_EU_LONG, ["Please file a claim on our website."])
         self.assertIn("never states", out["reason"])
