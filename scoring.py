@@ -21,7 +21,7 @@ Two scoring strategies, used together:
 
 import re
 
-from llm_task import call_llm, JUDGE_MODEL
+from llm_task import JUDGE_MODEL, call_llm
 from policy import JUDGE_POLICY
 
 # Different models format text differently -- notably, some use Unicode

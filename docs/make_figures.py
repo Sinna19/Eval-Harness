@@ -21,6 +21,7 @@ import os
 from collections import Counter, defaultdict
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.patches import Patch
@@ -175,7 +176,7 @@ def fig_judge_calibration(report):
 
     bars = [("errors counted\nas misses", 0.781, GREY), ("same run,\nerrors excluded*", 0.962, BLUE),
             ("clean rerun,\nno errors", report["summary"]["verdict_accuracy"], GREEN)]
-    for x, (lab, v, c) in enumerate(bars):
+    for x, (_lab, v, c) in enumerate(bars):
         a2.bar(x, v, color=c, width=0.6)
         a2.text(x, v + 0.015, f"{v:.2f}", ha="center", fontweight="bold")
     a2.set_xticks(range(3)); a2.set_xticklabels([b[0] for b in bars], fontsize=9)
@@ -201,7 +202,7 @@ def fig_development_arc():
     fig, ax = plt.subplots(figsize=(10.5, 4.1))
     xs = list(range(len(pts)))
     ax.plot(xs, [p_[1] for p_ in pts], color="#bdbdbd", lw=2, zorder=1)
-    for x, (lab, v, frac, note) in zip(xs, pts):
+    for x, (_lab, v, frac, note) in zip(xs, pts):
         ax.scatter(x, v, s=170, color=GREEN if v == 100 else AMBER, zorder=3)
         ax.text(x, v + 1.7, frac, ha="center", fontweight="bold")
         ax.text(x, v - 3.2, note, ha="center", va="top", fontsize=8.6, color="#616161")

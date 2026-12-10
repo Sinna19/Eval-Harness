@@ -32,14 +32,13 @@ import json
 import os
 import sys
 import time
-from importlib.metadata import version, PackageNotFoundError
+from importlib.metadata import PackageNotFoundError, version
 
 import llm_task
-from llm_task import support_agent_reply, support_agent_chat_reply, track_usage
-from test_cases import TEST_CASES, DATASET_VERSION, dataset_fingerprint, is_conversation
+from llm_task import support_agent_chat_reply, support_agent_reply, track_usage
+from metrics import append_metrics_history, compute_metrics, print_metrics
 from scoring import score_case, score_conversation
-from metrics import compute_metrics, print_metrics, append_metrics_history
-
+from test_cases import DATASET_VERSION, TEST_CASES, dataset_fingerprint, is_conversation
 
 TURN_DELAY_SECONDS = 8   # pause between turns of one conversation
 CASE_DELAY_SECONDS = 10   # pause between cases

@@ -14,10 +14,11 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from test_multiturn import FakeChat  # noqa: E402  (shared network stub)
+
 import harness
 import llm_task
 import policy as P
-from test_multiturn import FakeChat  # noqa: E402  (shared network stub)
 
 
 def rule_ids(text, prefix):

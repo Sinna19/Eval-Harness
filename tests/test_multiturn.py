@@ -25,7 +25,7 @@ import metrics
 import scoring
 import stability_check
 import test_cases
-from policy import SUPPORT_POLICY, JUDGE_POLICY
+from policy import JUDGE_POLICY, SUPPORT_POLICY
 
 
 class FakeChat:
