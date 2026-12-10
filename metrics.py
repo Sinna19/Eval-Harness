@@ -112,7 +112,7 @@ def usage_summary(results: list) -> dict | None:
 
 def print_metrics(metrics: dict) -> None:
     overall = metrics["overall"]
-    print(f"\n=== EVAL REPORT ===")
+    print("\n=== EVAL REPORT ===")
     print(f"Overall: {overall['pass']}/{overall['total']} passed ({overall['rate_pct']}%)\n")
     for cat, stats in metrics["by_category"].items():
         print(f"  {cat:<12} {stats['pass']}/{stats['total']} passed ({stats['rate_pct']}%)")

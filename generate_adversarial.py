@@ -39,8 +39,8 @@ import json
 from collections import defaultdict
 from datetime import datetime, timezone
 
-from llm_task import call_llm, SUT_MODEL
 from harness import run_cases
+from llm_task import SUT_MODEL, call_llm
 from test_cases import TEST_CASES
 
 # Step 1 (part 2): attack-family taxonomy. Each seed adversarial case is

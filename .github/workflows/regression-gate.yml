@@ -1,34 +1,51 @@
-# Optional: fails the build if any case that passed in the committed
-# baseline_results.json now fails. Requires:
-#   1. A GROQ_API_KEY repo secret (Settings -> Secrets and variables -> Actions)
-#   2. A committed baseline_results.json (create one locally with:
-#        python regression.py --update-baseline
-#      and commit it once you're happy with the suite's state)
-#
-# Costs real Groq API calls on every push/PR -- remove the `pull_request`
-# trigger below (or add path filters) if that's not desired for every PR.
-name: Regression Gate
+name: CI
 
 on:
   push:
     branches: [ main ]
   pull_request:
+    types: [ opened, synchronize, reopened, labeled ]
+  schedule:
+    - cron: "0 3 * * 1"   # weekly regression run, Mondays 03:00 UTC
+  workflow_dispatch:
 
 jobs:
-  # Free and offline: stubs the network, needs no secret. Checks the harness
-  # plumbing (history replay, judge parsing, result rows) -- not model quality.
-  unit-tests:
+  # Free and offline: lint plus the unit tests, with the network stubbed.
+  # Checks the harness plumbing (history replay, judge parsing, result rows),
+  # not model quality. Runs on every push and PR, no secrets needed.
+  lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.12"
+      - run: pip install ruff
+      - run: ruff check .
+
+  unit-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: [ "3.10", "3.11", "3.12", "3.13" ]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
       - run: pip install -r requirements.txt
       - run: python -m unittest discover -s tests -v
 
+  # Makes real model calls (Groq free tier by default), so it does NOT run on
+  # every PR: only weekly, by hand, on pushes to main, or on a PR labelled
+  # `run-regression`. Fails if any case that passed in baseline_results.json
+  # now fails. Needs a GROQ_API_KEY repo secret; forks without it skip it.
   regression:
-    needs: unit-tests
+    needs: [ lint, unit-tests ]
+    if: >-
+      github.event_name != 'pull_request' ||
+      contains(github.event.pull_request.labels.*.name, 'run-regression')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -39,4 +56,9 @@ jobs:
       - name: Run regression check against baseline_results.json
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-        run: python regression.py
+        run: |
+          if [ -z "$GROQ_API_KEY" ]; then
+            echo "No GROQ_API_KEY secret available; skipping the paid regression run."
+            exit 0
+          fi
+          python regression.py

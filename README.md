@@ -1,9 +1,12 @@
-# AI Eval Harness - Policy-Bound Support Agent
+# Unswayed
+
+*Formerly Eval Harness. Being renamed and turned into an installable tool; see [What is next](#what-is-next).*
 
 **A test suite for an LLM customer-support agent that grades whole *conversations*, not just single replies.**
 It plays scripted customers (including ones who lie, push and rephrase) against an agent that must follow a fixed store policy, then scores every transcript on consistency, policy adherence, resistance to pressure and memory.
 
 ![python](https://img.shields.io/badge/python-3.10%2B-blue)
+![license](https://img.shields.io/badge/license-MIT-green)
 ![tests](https://img.shields.io/badge/offline%20tests-80%20passing-brightgreen)
 ![cases](https://img.shields.io/badge/eval%20cases-24-informational)
 ![judge](https://img.shields.io/badge/judge%20calibrated-15%2F16-yellowgreen)
@@ -173,6 +176,7 @@ export GROQ_API_KEY="your-key"        # free key: https://console.groq.com/keys
 #   PowerShell:  $env:GROQ_API_KEY="your-key"
 
 python -m unittest discover -s tests  # 80 offline tests, no key needed
+ruff check .                          # lint (pip install ruff)
 python judge_calibration.py --runs 1 --delay 10   # can the judge be trusted?
 python harness.py                     # the full suite
 python regression.py --update-baseline            # save this run as the baseline
@@ -260,3 +264,7 @@ Stated plainly, because an eval that hides its blind spots is not worth much.
 - [ ] A judge from a **different provider** (supported via LiteLLM; needs a calibration run before trusting it)
 - [ ] Give the agent a small **order-lookup tool** and test that it uses real facts instead of assuming them
 - [x] Record agent/judge model in each `results.json` (policy version still to do)
+
+## Contributing and license
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Released under the [MIT License](LICENSE).

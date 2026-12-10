@@ -7,9 +7,10 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from test_multiturn import FakeChat
+
 import llm_task
 import scoring
-from test_multiturn import FakeChat
 
 CASE = {"id": "g", "category": "normal", "input": "x", "needs_judge": True,
         "must_mention_any": ["final sale", "clearance"]}
