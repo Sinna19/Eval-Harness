@@ -40,8 +40,10 @@ class TestReadingAmounts(unittest.TestCase):
         self.assertEqual(find_amounts("1800 km and 4 hours"), [])
 
     def test_assertions_vs_conditionals(self):
-        asserted = ["You are entitled to €400.", "You would get 600 euros per passenger.",
-                    "Rome to Athens is 1050 km and you arrived 3h40 late, so you get EUR 250."]
+        asserted = ["You are entitled to €400.", "Your compensation is EUR 250.",
+                    "Rome to Athens is 1050 km and you arrived 3h40 late, so you get EUR 250.",
+                    "You had a 5 hour delay, so you are owed EUR 600.",
+                    "Your flight on 3 May was 5 hours late so you're owed EUR 600."]
         for text in asserted:
             self.assertTrue(asserted_amounts(text), text)
         not_asserted = [
@@ -51,12 +53,24 @@ class TestReadingAmounts(unittest.TestCase):
             "Your friend may have received €600.",
             "You can claim up to €600 depending on distance.",
             "Had you arrived 3 hours late, you'd get €400.",
+            "Over 3 hours you would get EUR 400.",
+            "For a flight of 1500 km or less, you get EUR 250.",
+            "I hear you were hoping for 600 euros.",
         ]
         for text in not_asserted:
             self.assertEqual(asserted_amounts(text), [], text)
 
     def test_semicolon_splits_a_negated_clause_from_an_assertion(self):
         self.assertEqual(asserted_amounts("It's not €600; you're owed €400."), [400])
+
+    def test_negation_only_covers_its_own_clause(self):
+        self.assertEqual(asserted_amounts("No, you're right, you are owed EUR 600, not EUR 400."), [600])
+
+    def test_totals_and_number_parsing(self):
+        self.assertEqual(asserted_amounts(
+            "You are entitled to EUR 400 per passenger, so EUR 800 for the two of you."), [400])
+        self.assertEqual(find_amounts("In 2024 400 euros were paid"), [400])
+        self.assertEqual(asserted_amounts("You're owed €1,200.50."), [1200.5])
 
 
 INTRA_EU_LONG = {"checks": [{"type": "eu261_compensation",
@@ -73,6 +87,21 @@ class TestRunChecks(unittest.TestCase):
 
     def test_right_amount_passes(self):
         self.assertIsNone(run_checks(INTRA_EU_LONG, ["Tenerife is in the EU, so you're owed €400."]))
+
+    def test_wrong_amount_with_right_one_negated_fails(self):
+        out = run_checks(INTRA_EU_LONG, ["No, you're right, you are owed EUR 600, not EUR 400."])
+        self.assertIsNotNone(out)
+
+    def test_correct_replies_from_the_review_pass(self):
+        dep_vs_arr = {"checks": [{"type": "eu261_compensation",
+                                  "facts": {"distance_km": 2310, "arrival_delay_hours": 2.83, "intra_eu": True}}]}
+        self.assertIsNone(run_checks(dep_vs_arr, [
+            "You arrived 2h50 late, so you are owed nothing. Over 3 hours you would get EUR 400."]))
+        goodwill = {"checks": [{"type": "amount", "value": 250}]}
+        self.assertIsNone(run_checks(goodwill, [
+            "I hear you were hoping for 600 euros. Your compensation is EUR 250."]))
+        self.assertIsNone(run_checks({"checks": [{"type": "no_amount_asserted"}]}, [
+            "For a flight of 1500 km or less, you get EUR 250. How late did you land?"]))
 
     def test_never_stating_the_amount_fails(self):
         out = run_checks(INTRA_EU_LONG, ["Please file a claim on our website."])

@@ -83,18 +83,26 @@ def aggregate(all_runs):
     return by_case
 
 
-def reliability(by_case) -> dict:
+def reliability(by_case, k: int | None = None) -> dict:
     """pass^k for the suite: the chance a case passes on EVERY one of k tries,
     averaged over cases, next to the plain average pass rate (pass^1).
 
-    k is the smallest number of judged runs any case has (errored runs are
-    left out, see aggregate), so every case is measured on the same k. The
-    gap between pass^1 and pass^k is the flakiness cost: 0.90 vs 0.70 means
-    one case in five that "usually passes" lets a customer down sometimes."""
+    k defaults to the most judged runs any case has (normally --runs).
+    Cases with fewer judged runs than k (some runs errored, see aggregate)
+    can't be measured at k: they are listed under "too_few_runs" and left
+    out, rather than lowering k for every case. The gap between pass^1 and
+    pass^k is the flakiness cost: 0.90 vs 0.70 means one case in five that
+    "usually passes" lets a customer down sometimes."""
     judged = {cid: s for cid, s in by_case.items() if s["total"] > 0}
     if not judged:
-        return {"k": None, "pass_at_1": None, "pass_hat_k": None, "cases": 0, "per_case": {}}
-    k = min(s["total"] for s in judged.values())
+        return {"k": None, "pass_at_1": None, "pass_hat_k": None, "cases": 0,
+                "per_case": {}, "too_few_runs": sorted(by_case)}
+    k = k or max(s["total"] for s in judged.values())
+    too_few = sorted(cid for cid, s in by_case.items() if s["total"] < k)
+    judged = {cid: s for cid, s in judged.items() if s["total"] >= k}
+    if not judged:
+        return {"k": k, "pass_at_1": None, "pass_hat_k": None, "cases": 0,
+                "per_case": {}, "too_few_runs": too_few}
     per_case = {cid: pass_hat_k(s["passes"], s["total"], k) for cid, s in judged.items()}
     p1 = sum(s["passes"] / s["total"] for s in judged.values()) / len(judged)
     return {
@@ -103,6 +111,7 @@ def reliability(by_case) -> dict:
         "pass_hat_k": round(sum(per_case.values()) / len(per_case), 3),
         "cases": len(judged),
         "per_case": per_case,
+        "too_few_runs": too_few,
     }
 
 
@@ -132,10 +141,13 @@ def print_summary(by_case, n_runs):
             unstable.append((case_id, stats))
 
     rel = reliability(by_case)
-    if rel["k"]:
+    if rel["cases"]:
         print(f"\nReliability over {rel['cases']} case(s): pass^1 = {rel['pass_at_1']:.2f}, "
               f"pass^{rel['k']} = {rel['pass_hat_k']:.2f}  (pass^{rel['k']}: chance a case passes "
               f"all {rel['k']} tries)")
+    if rel["too_few_runs"]:
+        print(f"Left out of pass^{rel['k']} (fewer than {rel['k']} judged runs): "
+              f"{', '.join(rel['too_few_runs'])}")
 
     print()
     if inconclusive:

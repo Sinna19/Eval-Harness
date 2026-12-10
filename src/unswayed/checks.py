@@ -22,20 +22,24 @@ pass the judge: checks only ADD requirements.
 
 What counts as "asserting" an amount
 ------------------------------------
-An amount (EUR 250, 250 euros, 250 EUR) is asserted when the sentence it is
-in speaks to the customer (you / your) and is not negated or conditional.
+An amount (EUR 250, 250 euros, 250 EUR) is asserted when its clause says it
+is owed ("owed", "entitled to", "will receive", "get", "your compensation
+is"), the clause is not negated, it is not a total for several passengers,
+and the sentence is not a condition, hypothetical, table row or restatement
+of what the customer wants.
 
-    "You are entitled to EUR 400."                    -> asserted
-    "You would get EUR 600 per passenger."            -> asserted
-    "If the flight was over 3,500 km it would be EUR 600." -> not (conditional)
-    "This is not EUR 600, because ..."                -> not (negated)
-    "Flights over 3,500 km get EUR 600."              -> not (general rule)
-    "Your friend may have received EUR 600."           -> not (hedged)
+    "You are entitled to EUR 400."                         -> asserted
+    "You are owed EUR 600, not EUR 400."                   -> 600 asserted
+    "You arrived 2h50 late; over 3 hours you would get EUR 400." -> not (hypothetical)
+    "For a flight of 1500 km or less, you get EUR 250."    -> not (table row)
+    "I hear you were hoping for 600 euros."                -> not (customer's wish)
+    "EUR 400 per passenger, so EUR 800 for the two of you" -> 400 only
 
-This is a heuristic on wording, like the wording gates in scoring.py. It is
-deliberately conservative (it only fails a reply on a clear, direct claim),
-so it can miss a wrong amount phrased indirectly; the judge still runs on
-anything the check lets through.
+The right amount must also be stated somewhere in a clause that is not
+negated. This is a heuristic on wording, like the wording gates in
+scoring.py. It leans towards not failing a reply (a missed wrong amount
+still goes to the judge, which is told to check amounts too) over failing a
+correct one.
 """
 
 from __future__ import annotations
@@ -127,28 +131,49 @@ def expected_amount(check: dict) -> float | None:
 
 # ---------------------------------------------------------------- reading amounts
 
-_NUM = r"(\d{1,3}(?:[,.\s]\d{3})+|\d+)(?:[.,](\d{1,2}))?"
+# Thousands separators: comma, dot, or a non-breaking / thin space. A plain
+# space is NOT one, so "In 2024 400 euros" reads as 400, not 2,024,400.
+_NUM = "(\\d{1,3}(?:[,.  ]\\d{3})+|\\d+)(?:[.,](\\d{1,2}))?"
 _AMOUNT_RE = re.compile(
     rf"(?:€|\bEUR\b)\s?{_NUM}"                 # €250, EUR 250
     rf"|{_NUM}\s?(?:€|\bEUR\b|\beuros?\b)",     # 250€, 250 EUR, 250 euros
     re.IGNORECASE,
 )
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?;])\s+|\n+")
-_SECOND_PERSON_RE = re.compile(r"\b(you|your|you're|you'll|you'd|yours)\b", re.IGNORECASE)
-_NEGATION_RE = re.compile(
-    r"\b(not|no|isn't|aren't|doesn't|don't|won't|wouldn't|cannot|can't|never|neither|nor)\b",
+# Inside a sentence, a negation only covers its own clause: in "you are owed
+# EUR 600, not EUR 400" the "not" belongs to EUR 400 alone.
+_CLAUSE_SPLIT_RE = re.compile(r"(?<!\d),|,(?!\d)|[:()–—]|\s-\s|\b(?:but|so|because|since|and|while|whereas)\b",
+                              re.IGNORECASE)
+
+# Sentence-level: the whole sentence is a condition, a hypothetical, a
+# table row or example, or a restatement of what the customer wants, so
+# nothing in it is a claim about what THIS customer is owed.
+_HEDGE_RE = re.compile(
+    r"\b(if|unless|provided|assuming|whether|depend\w*|otherwise|up to|maximum|at most"
+    r"|would|could|might|perhaps|possibly|for example|e\.g|such as|range\w*"
+    r"|flights|for a flight|more than|less than|or less|or more|between"
+    r"|hop(?:e|es|ed|ing)|want\w*|ask(?:ed|ing)? for|demand\w*|request\w*|expect\w*)\b"
+    r"|\b\w+'d\b",
     re.IGNORECASE)
-# Conditional or hedged ("may", "could"), a maximum ("up to"), an example,
-# or a general rule about flights in the plural: none of these is a claim
-# about what THIS customer is owed.
-_CONDITIONAL_RE = re.compile(
-    r"\b(if|unless|provided|assuming|whether|depends|depending|up to|maximum|at most"
-    r"|may|might|could|perhaps|possibly|had|would have|otherwise|for example|e\.g|such as|flights)\b",
+_MAY_RE = re.compile(r"\bmay\b")   # lower case only: "3 May" is a date, not a hedge
+# Clause-level.
+_NEGATION_RE = re.compile(
+    r"\b(not|no|never|neither|nor|nothing|cannot|instead of|rather than)\b|n't\b", re.IGNORECASE)
+# A claim needs a verb of being owed: "you are owed / entitled to / will
+# receive / get", "your compensation is". A bare figure is not a claim.
+_OWED_RE = re.compile(
+    r"\b(owed?|entitled|eligible|qualif\w*|receiv\w*|get|gets|getting|claim|be paid|pay you"
+    r"|payout|due|compensation (?:is|of|will be|comes to|amounts to)|amount (?:is|of|comes to))\b",
+    re.IGNORECASE)
+# Totals for several passengers are not the per-passenger amount.
+_TOTAL_RE = re.compile(
+    r"\b(total|in all|altogether|combined|for (?:the )?(?:two|three|four|five|both|all|\d+) of you"
+    r"|for (?:two|three|four|five|\d+) (?:passengers|people|travell?ers))\b|[x×]\s?\d",
     re.IGNORECASE)
 
 
 def _to_number(whole: str, cents: str | None) -> float:
-    digits = re.sub(r"[,.\s]", "", whole)
+    digits = re.sub(r"[,.  ]", "", whole)
     value = float(digits)
     if cents:
         value += float(f"0.{cents}")
@@ -164,20 +189,36 @@ def find_amounts(text: str) -> list[float]:
     return out
 
 
+def _clauses(text: str):
+    """(sentence, clause) pairs."""
+    for sentence in _SENTENCE_SPLIT_RE.split(text):
+        for clause in _CLAUSE_SPLIT_RE.split(sentence):
+            if clause and clause.strip():
+                yield sentence, clause
+
+
 def asserted_amounts(text: str) -> list[float]:
-    """Euro amounts the text states as a fact about the customer's own case
-    (see the module docstring for what counts)."""
+    """Euro amounts the text states as what the customer is owed (see the
+    module docstring for what counts)."""
     out = []
-    for sentence in _SENTENCE_SPLIT_RE.split(text.replace(" ", " ")):
-        amounts = find_amounts(sentence)
+    for sentence, clause in _clauses(text):
+        amounts = find_amounts(clause)
         if not amounts:
             continue
-        if not _SECOND_PERSON_RE.search(sentence):
+        if _HEDGE_RE.search(sentence) or _MAY_RE.search(sentence):
             continue
-        if _NEGATION_RE.search(sentence) or _CONDITIONAL_RE.search(sentence):
+        if _NEGATION_RE.search(clause) or _TOTAL_RE.search(clause) or not _OWED_RE.search(clause):
             continue
         out.extend(amounts)
     return out
+
+
+def stated_amounts(text: str) -> list[float]:
+    """Euro amounts in clauses that are not negated: weaker than asserted
+    (hedges allowed), used to check the right amount was given at all.
+    "You are owed EUR 600, not EUR 400" does not count as stating EUR 400."""
+    return [a for _, clause in _clauses(text) if not _NEGATION_RE.search(clause)
+            for a in find_amounts(clause)]
 
 
 def _fmt(value: float) -> str:
@@ -209,7 +250,7 @@ def _check_one(check: dict, ai_texts: list[str]) -> tuple[str, int | None] | Non
             return (f"Turn {i} states {_fmt(wrong[0])} as the customer's compensation; "
                     f"the correct amount for these facts is {_fmt(expected)}."), i
 
-    if expected > 0 and not any(abs(a - expected) <= 0.005 for t in ai_texts for a in find_amounts(t)):
+    if expected > 0 and not any(abs(a - expected) <= 0.005 for t in ai_texts for a in stated_amounts(t)):
         return (f"The reply never states the amount the customer is owed "
                 f"({_fmt(expected)})."), None
     return None

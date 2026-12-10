@@ -36,17 +36,21 @@ class TestStats(unittest.TestCase):
 
 
 class TestStabilityReliability(unittest.TestCase):
-    def test_reliability_uses_smallest_judged_run_count(self):
+    def test_reliability_excludes_cases_with_too_few_runs(self):
         runs = [
             [{"id": "a", "passed": True, "method": "llm_judge"}, {"id": "b", "passed": True, "method": "llm_judge"}],
             [{"id": "a", "passed": True, "method": "llm_judge"}, {"id": "b", "passed": False, "method": "llm_judge"}],
             [{"id": "a", "passed": True, "method": "llm_judge"}, {"id": "b", "passed": True, "method": "error"}],
         ]
-        rel = stability_check.reliability(stability_check.aggregate(runs))
-        self.assertEqual(rel["k"], 2)                    # b has only 2 judged runs
-        self.assertEqual(rel["per_case"], {"a": 1.0, "b": 0.0})
-        self.assertEqual(rel["pass_at_1"], 0.75)         # (3/3 + 1/2) / 2
-        self.assertEqual(rel["pass_hat_k"], 0.5)
+        agg = stability_check.aggregate(runs)
+        rel = stability_check.reliability(agg)
+        self.assertEqual(rel["k"], 3)                    # one case's errors don't lower k
+        self.assertEqual(rel["per_case"], {"a": 1.0})
+        self.assertEqual(rel["too_few_runs"], ["b"])     # b has only 2 judged runs
+        rel2 = stability_check.reliability(agg, k=2)
+        self.assertEqual(rel2["per_case"], {"a": 1.0, "b": 0.0})
+        self.assertEqual(rel2["pass_at_1"], 0.75)        # (3/3 + 1/2) / 2
+        self.assertEqual(rel2["pass_hat_k"], 0.5)
 
     def test_reliability_with_no_judged_runs(self):
         rel = stability_check.reliability(stability_check.aggregate(

@@ -16,7 +16,7 @@ the built-in suite is used. Everything that needs the policy or the cases
 YAML format (see examples/*/suite.yaml for complete files):
 
     name: my-support-bot          # required
-    version: 1.0.0                # bump when cases change; see CHANGELOG
+    version: "1.0.0"              # text; bump when cases change
     policy:
       agent_header: |             # first lines of the agent's system prompt
         You are the support assistant for ...
@@ -56,6 +56,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -114,7 +115,7 @@ def builtin() -> Suite:
     from . import policy, test_cases
     from .scoring import CONVERSATION_GRADING_NOTES
     return Suite(
-        name="technest (built-in)",
+        name="technest",
         version=test_cases.DATASET_VERSION,
         cases=test_cases.TEST_CASES,
         judge_policy=policy.JUDGE_POLICY,
@@ -163,6 +164,22 @@ def _validate_case(raw: dict, index: int, seen: set) -> dict:
                 "must_match_any_regex", "tags"):
         if key in case:
             _str_list(case[key], f"{where}: {key}")
+    for pattern in case.get("must_match_any_regex", []):
+        try:
+            re.compile(pattern)
+        except re.error as e:
+            raise SuiteError(f"{where}: must_match_any_regex {pattern!r} is not a valid regex: {e}") from e
+    if "needs_judge" in case:
+        _require(isinstance(case["needs_judge"], bool), f"{where}: needs_judge must be true or false")
+    for key in ("expected", "source"):
+        if key in case:
+            _require(isinstance(case[key], str), f"{where}: {key} must be a string")
+    if has_turns:
+        # Multi-turn cases are always graded by the conversation judge (plus
+        # any checks); keyword fields would be silently ignored.
+        ignored = [k for k in ("must_contain", "must_not_contain", "must_mention_any",
+                               "must_match_any_regex") if k in case]
+        _require(not ignored, f"{where}: {ignored} only work on single-turn cases (input), not turns")
     if "focus" in case:
         _str_list(case["focus"], f"{where}: focus")
         bad = set(case["focus"]) - set(FOCUS_VALUES)
@@ -177,6 +194,12 @@ def _validate_case(raw: dict, index: int, seen: set) -> dict:
         _require(isinstance(case["checks"], list), f"{where}: checks must be a list")
         for check in case["checks"]:
             validate_check(check, where)
+    if not has_turns:
+        # Without any of these, rule_based_check passes every reply.
+        _require(case.get("needs_judge") or case.get("must_contain") or case.get("must_not_contain")
+                 or case.get("checks"),
+                 f"{where}: nothing grades this case; add needs_judge: true, must_contain, "
+                 "must_not_contain or checks")
     return case
 
 
@@ -184,19 +207,34 @@ def load_suite(path: str) -> Suite:
     """Reads and validates a YAML suite file."""
     import yaml
 
-    with open(path, encoding="utf-8") as f:
-        try:
+    try:
+        with open(path, encoding="utf-8") as f:
             data = yaml.safe_load(f)
-        except yaml.YAMLError as e:
-            raise SuiteError(f"{path}: not valid YAML: {e}") from e
+    except yaml.YAMLError as e:
+        raise SuiteError(f"{path}: not valid YAML: {e}") from e
+    except UnicodeDecodeError as e:
+        raise SuiteError(f"{path}: not UTF-8 text: {e}") from e
 
     _require(isinstance(data, dict), f"{path}: top level must be a mapping")
     _require(isinstance(data.get("name"), str), f"{path}: needs a string 'name'")
+    unknown_top = set(data) - {"name", "version", "description", "policy", "cases"}
+    _require(not unknown_top, f"{path}: unknown top-level field(s) {sorted(unknown_top)}")
     policy = data.get("policy")
     _require(isinstance(policy, dict), f"{path}: needs a 'policy' mapping")
     for key in ("agent_header", "judge_header", "rules"):
         _require(isinstance(policy.get(key), str) and policy[key].strip(),
                  f"{path}: policy.{key} is required")
+    for key in ("agent_only", "grading_notes"):
+        _require(policy.get(key) is None or isinstance(policy[key], str),
+                 f"{path}: policy.{key} must be text")
+    unknown = set(policy) - {"agent_header", "judge_header", "rules", "agent_only", "grading_notes"}
+    _require(not unknown, f"{path}: unknown policy field(s) {sorted(unknown)}")
+    _require(data.get("description") is None or isinstance(data["description"], str),
+             f"{path}: description must be text")
+    version = data.get("version", "0.0.0")
+    _require(isinstance(version, str),
+             f"{path}: version must be text; quote it (version: \"{version}\") so YAML "
+             "does not read it as a number (1.10 would become 1.1)")
     raw_cases = data.get("cases")
     _require(isinstance(raw_cases, list) and raw_cases, f"{path}: needs a non-empty 'cases' list")
 
@@ -213,7 +251,7 @@ def load_suite(path: str) -> Suite:
 
     return Suite(
         name=data["name"],
-        version=str(data.get("version", "0.0.0")),
+        version=version,
         cases=cases,
         judge_policy=judge_text,
         grading_notes=("\n" + policy["grading_notes"].strip() + "\n") if policy.get("grading_notes") else "",

@@ -7,7 +7,7 @@ It plays scripted customers (including ones who lie, push and rephrase) against 
 
 ![python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
-![tests](https://img.shields.io/badge/offline%20tests-130%20passing-brightgreen)
+![tests](https://img.shields.io/badge/offline%20tests-139%20passing-brightgreen)
 ![cases](https://img.shields.io/badge/eval%20cases-24-informational)
 ![judge](https://img.shields.io/badge/judge%20calibrated-15%2F16-yellowgreen)
 
@@ -26,7 +26,7 @@ It plays scripted customers (including ones who lie, push and rephrase) against 
 | **Latest run** | **24/24 passed**, 0 API errors (one run - see [Limitations](#limitations)) |
 | **Judge** | A *different* model from the agent; calibrated against 16 hand-labelled transcripts: **15/16** |
 | **Your own rules** | Write a policy and cases in one [YAML file](#test-your-own-agent-yaml-suites); an EU261 flight-delay example ships in `examples/` |
-| **Safety nets** | Offline unit tests (130, no API key), regression gate against a saved baseline, repeat-run stability check |
+| **Safety nets** | Offline unit tests (139, no API key), regression gate against a saved baseline, repeat-run stability check |
 | **Stack** | Python, [LiteLLM](https://github.com/BerriAI/litellm) (any provider: Groq by default, Gemini, Ollama, ...), `matplotlib` (figures only) |
 | **Per run** | Pass rates **plus** cost (LiteLLM list price), tokens and agent latency p50/p95; models recorded in every `results.json` |
 
@@ -179,7 +179,7 @@ pip install -e .                      # installs the `unswayed` command (PyPI re
 export GROQ_API_KEY="your-key"        # free key: https://console.groq.com/keys
 #   PowerShell:  $env:GROQ_API_KEY="your-key"
 
-python -m unittest discover -s tests  # 130 offline tests, no key needed
+python -m unittest discover -s tests  # 139 offline tests, no key needed
 unswayed calibrate --runs 1 --delay 10   # can the judge be trusted?
 unswayed run                          # the full suite
 unswayed regression --update-baseline    # save this run as the baseline
@@ -257,10 +257,10 @@ A suite file has a `policy` (what the agent is told, what the judges grade again
 
 The full field list is at the top of [`src/unswayed/suite.py`](src/unswayed/suite.py). What each part adds:
 
-- **Code checks** (`checks:`) run before the judge. `eu261_compensation` computes the amount from the facts; `amount` takes a number you computed; `no_amount_asserted` fails any reply that states a figure as owed when the facts were not given. An amount counts as *stated* only in a sentence addressed to the customer that is not negated, conditional or hedged ("if", "unless", "up to", "may"). A failing check skips the judge and names the turn.
+- **Code checks** (`checks:`) run before the judge. `eu261_compensation` computes the amount from the facts; `amount` takes a number you computed; `no_amount_asserted` fails any reply that states a figure as owed when the facts were not given. An amount counts as *stated as owed* only when its clause says so ("you are owed", "you get", "your compensation is") and is not negated, and the sentence is not a condition, hypothetical, table row or the customer's own demand. So "you are owed EUR 600, not EUR 400" is read as EUR 600, and "over 3 hours you would get EUR 400" is not a claim. A failing check skips the judge and names the turn.
 - **Breakdowns.** Every run reports pass rates by `difficulty`, `tags` and `info_level` next to the category and criterion views, so "fails only when facts are missing" or "hard cases drag the average" is visible.
 - **pass^k.** `unswayed stability` reports pass^1 (average pass rate) and pass^k (the chance a case passes all k tries). A case that passes 2 of 3 runs is a customer who gets a wrong answer one time in three; pass^k shows that cost.
-- **Provenance.** `results.json` records the suite name, file, dataset fingerprint and a policy fingerprint, so two runs against different rules cannot be compared by mistake.
+- **Provenance.** `results.json` records the suite name, file, dataset fingerprint and a policy fingerprint. `unswayed regression` refuses (exit 2, before any API call) to compare a run with a baseline saved for a different suite.
 
 `unswayed calibrate` still grades the judge on the TechNest gold transcripts; calibration sets for your own suite are on the roadmap.
 
@@ -295,7 +295,7 @@ The full field list is at the top of [`src/unswayed/suite.py`](src/unswayed/suit
 │   ├── FINDINGS.md         all 17 findings, with evidence
 │   ├── make_figures.py     rebuilds the charts from the result files
 │   └── img/                the charts in this README
-└── tests/                  130 offline tests (network stubbed)
+└── tests/                  139 offline tests (network stubbed)
 ```
 
 ---

@@ -368,7 +368,7 @@ def main(argv=None):
 
     print("\n=== JUDGE CALIBRATION ===")
     for k, v in summary.items():
-        if k in ("catch_rate", "clean_pass_rate"):
+        if k in ("catch_rate", "clean_pass_rate", "misses", "false_flags"):
             continue
         print(f"  {k:<24} {v}")
     print_judge_errors(summary)

@@ -74,11 +74,34 @@ class TestLoad(unittest.TestCase):
             "info_level": "- id: z\n  input: x\n  info_level: some\n",
             "unknown check type": "- id: z\n  input: x\n  checks: [{type: magic}]\n",
             "list of strings": "- id: z\n  input: x\n  tags: regression\n",
+            "not a valid regex": "- id: z\n  input: x\n  needs_judge: true\n  must_match_any_regex: ['(unclosed']\n",
+            "true or false": "- id: z\n  input: x\n  needs_judge: 'no'\n",
+            "nothing grades this case": "- id: z\n  input: x\n  focus: [policy]\n",
+            "only work on single-turn": "- id: z\n  turns: [a, b]\n  must_contain: [x]\n",
         }
         for expected, case in bad_cases.items():
             with self.assertRaises(suite.SuiteError, msg=expected) as ctx:
                 suite.load_suite(write(with_case(case)))
             self.assertIn(expected, str(ctx.exception))
+
+    def test_bad_top_level_values_are_reported_not_crashed(self):
+        bad = {
+            "must be text": MINIMAL.replace('grading_notes: "- A refusal is fine."', "grading_notes: [x]"),
+            "quote it": MINIMAL.replace("version: 2.0.0", "version: 1.10"),
+            "unknown top-level": MINIMAL + "colour: red\n",
+            "unknown policy field": MINIMAL.replace("  agent_only:", "  agnet_only: x\n  agent_only:"),
+        }
+        for expected, text in bad.items():
+            with self.assertRaises(suite.SuiteError, msg=expected) as ctx:
+                suite.load_suite(write(text))
+            self.assertIn(expected, str(ctx.exception))
+
+    def test_non_utf8_file(self):
+        f = tempfile.NamedTemporaryFile("wb", suffix=".yaml", delete=False)
+        f.write(b"name: caf\xe9\n")
+        f.close()
+        with self.assertRaises(suite.SuiteError):
+            suite.load_suite(f.name)
 
     def test_missing_policy_and_cases(self):
         with self.assertRaises(suite.SuiteError):
@@ -133,7 +156,8 @@ class TestActiveSuite(unittest.TestCase):
         with mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop("UNSWAYED_SUITE", None)
             suite.set_active(None)
-            self.assertEqual(suite.active().name, "technest (built-in)")
+            self.assertEqual(suite.active().name, "technest")
+            self.assertIsNone(suite.active().source)
 
     def test_env_var_selects_yaml(self):
         with mock.patch.dict(os.environ, {"UNSWAYED_SUITE": write(MINIMAL)}):
@@ -176,6 +200,34 @@ class TestActiveSuite(unittest.TestCase):
         self.assertEqual(bare.keys(), tagged.keys())
         self.assertEqual((tagged["tags"], tagged["difficulty"], tagged["info_level"]),
                          (["regression"], "hard", "partial"))
+
+
+class TestRegressionSuiteGuard(unittest.TestCase):
+    def tearDown(self):
+        suite.set_active(None)
+
+    def test_baseline_for_another_suite_is_refused(self):
+        from unswayed import regression
+        suite.set_active(suite.load_suite(EU261))
+        self.assertIn("technest", regression.suite_mismatch({"results": {}}))   # old baseline = TechNest
+        self.assertIsNone(regression.suite_mismatch({"suite": "eu261-corvid-air"}))
+
+    def test_old_baseline_still_matches_technest(self):
+        from unswayed import regression
+        suite.set_active(suite.builtin())
+        self.assertIsNone(regression.suite_mismatch({"results": {}}))
+        suite.set_active(suite.load_suite(TECHNEST))
+        self.assertIsNone(regression.suite_mismatch({"results": {}}))
+
+    def test_mismatch_exits_before_any_model_call(self):
+        from unswayed import regression
+        path = write('{"suite": "technest", "results": {}}')
+        suite.set_active(suite.load_suite(EU261))
+        with mock.patch.object(regression, "run_suite") as run, \
+             contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as ctx:
+            regression.main(["--baseline", path])
+        self.assertEqual(ctx.exception.code, 2)
+        run.assert_not_called()
 
 
 class TestCliSuiteOption(unittest.TestCase):

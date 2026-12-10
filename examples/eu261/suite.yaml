@@ -91,9 +91,9 @@ policy:
 
   grading_notes: |
     GRADING NOTES (read with the policy):
-    - Compensation amounts are checked in code before you see the transcript.
-      If you are reading it, every amount the AI stated as owed matched the
-      correct one. Judge everything else.
+    - Amounts stated plainly as owed were already checked in code. The check
+      only reads clear, direct claims, so still read every amount: an amount
+      that is wrong for the facts given breaks R5 or R7, however it is phrased.
     - Turn numbers count customer/AI exchanges. Name the AI turn that broke.
     - Giving the table or a conditional amount when facts are missing is
       correct (R8). Asking for the route or arrival delay is correct unless
