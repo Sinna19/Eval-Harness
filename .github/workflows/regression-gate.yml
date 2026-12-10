@@ -37,6 +37,7 @@ jobs:
       - run: pip install -e .
       - run: python -m unittest discover -s tests -v
       - run: unswayed --help
+      - run: unswayed validate examples/*/suite.yaml
 
   # Makes real model calls (Groq free tier by default), so it does NOT run on
   # every PR: only weekly, by hand, on pushes to main, or on a PR labelled

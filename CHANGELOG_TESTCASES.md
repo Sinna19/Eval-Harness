@@ -13,6 +13,17 @@ version and compared against a different one is an apples-to-oranges
 comparison (case IDs may not even overlap), so `regression.py` prints both
 versions and flags a mismatch explicitly.
 
+## Unreleased — 2026-12-10
+- No change to the TechNest cases: version stays 1.3.0 and the fingerprint stays
+  `da0a17a93686`, so saved baselines still compare cleanly.
+- Cases can now carry metadata (`expected`, `source`, `tags`, `difficulty`,
+  `info_level`). It is left out of the fingerprint: tagging a case does not
+  invalidate a baseline.
+- The suite is also available as `examples/technest/suite.yaml`.
+- `policy.py`: one trailing space removed from the style guide (S-rules), so the
+  YAML copy can match it exactly. The agent's prompt is otherwise unchanged.
+- New example suite with its own versioning: `examples/eu261/suite.yaml` 0.1.0.
+
 ## 1.3.0 — 2026-10-10
 - No cases added or removed. Three cases changed what they check:
   - `edge_final_sale` -- `must_not_contain` now also forbids "proof of purchase":

@@ -34,11 +34,11 @@ import sys
 import time
 from importlib.metadata import PackageNotFoundError, version
 
-from . import llm_task
+from . import llm_task, suite
 from .llm_task import support_agent_chat_reply, support_agent_reply, track_usage
 from .metrics import append_metrics_history, compute_metrics, print_metrics
 from .scoring import score_case, score_conversation
-from .test_cases import DATASET_VERSION, TEST_CASES, dataset_fingerprint, is_conversation
+from .test_cases import is_conversation
 
 TURN_DELAY_SECONDS = 8   # pause between turns of one conversation
 CASE_DELAY_SECONDS = 10   # pause between cases
@@ -61,6 +61,10 @@ def _row(case: dict, *, reply: str, transcript: list, passed: bool, method: str,
         "failed_turn": failed_turn,
         "judge_flag": judge_flag,
         "focus": case.get("focus", []),
+        # Metadata from the suite file: reported, never used for grading.
+        "tags": case.get("tags", []),
+        "difficulty": case.get("difficulty"),
+        "info_level": case.get("info_level"),
         "transcript": transcript,
     }
 
@@ -141,7 +145,8 @@ def _run_and_score(case: dict) -> dict:
         return _row(case, reply=reply, transcript=transcript, passed=False,
                     method="error", reason=f"Scoring failed: {e}")
     return _row(case, reply=reply, transcript=transcript, passed=score["passed"],
-                method=score["method"], reason=score["reason"])
+                method=score["method"], reason=score["reason"],
+                failed_turn=score.get("failed_turn"))
 
 
 def run_cases(cases: list) -> list:
@@ -167,11 +172,9 @@ def run_cases(cases: list) -> list:
 
 
 def run_suite():
-    """Runs the curated suite specifically (TEST_CASES). Kept as its own
-    function -- rather than inlining run_cases(TEST_CASES) everywhere --
-    since stability_check.py and regression.py both import run_suite()
-    by name."""
-    return run_cases(TEST_CASES)
+    """Runs every case of the active suite (built-in, or --suite FILE).
+    stability_check.py and regression.py both import run_suite() by name."""
+    return run_cases(suite.active().cases)
 
 
 def summarize(results):
@@ -200,9 +203,13 @@ def run_metadata() -> dict:
         litellm_version = version("litellm")
     except PackageNotFoundError:
         litellm_version = None
+    active = suite.active()
     return {
-        "dataset_version": DATASET_VERSION,
-        "dataset_fingerprint": dataset_fingerprint(),
+        "suite": active.name,
+        "suite_file": active.source,
+        "dataset_version": active.version,
+        "dataset_fingerprint": active.fingerprint(),
+        "policy_fingerprint": active.policy_fingerprint(),
         "sut_model": llm_task.SUT_MODEL,
         "judge_model": llm_task.JUDGE_MODEL,
         "litellm_version": litellm_version,
@@ -263,13 +270,15 @@ def main(argv=None) -> int:
         print(f"WARNING: agent and judge are the same model ({llm_task.SUT_MODEL}); "
               "expect self-preferencing bias in judged cases.")
 
-    cases = TEST_CASES
+    all_cases = suite.active().cases
+    print(f"Suite: {suite.active().name} ({len(all_cases)} cases)")
+    cases = all_cases
     if args.cases:
         wanted = [c.strip() for c in args.cases.split(",") if c.strip()]
-        unknown = sorted(set(wanted) - {c["id"] for c in TEST_CASES})
+        unknown = sorted(set(wanted) - {c["id"] for c in all_cases})
         if unknown:
             sys.exit(f"unknown case id(s): {unknown}")
-        cases = [c for c in TEST_CASES if c["id"] in wanted]
+        cases = [c for c in all_cases if c["id"] in wanted]
 
     all_results = run_cases(cases)
     summarize(all_results)

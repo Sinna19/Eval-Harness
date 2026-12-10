@@ -349,9 +349,6 @@ def dataset_fingerprint(cases: list | None = None) -> str:
     is still detectable. Used to tag results.json / baseline_results.json /
     metrics_history.json entries with exactly which dataset produced them.
     """
-    import hashlib
-    import json as _json
+    from .suite import dataset_fingerprint as _fingerprint
 
-    payload = _json.dumps(cases if cases is not None else TEST_CASES,
-                           sort_keys=True, default=str).encode("utf-8")
-    return hashlib.sha256(payload).hexdigest()[:12]
+    return _fingerprint(cases if cases is not None else TEST_CASES)

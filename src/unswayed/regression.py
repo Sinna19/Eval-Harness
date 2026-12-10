@@ -30,8 +30,8 @@ import os
 import sys
 from datetime import datetime, timezone
 
+from . import suite
 from .harness import run_suite
-from .test_cases import DATASET_VERSION, dataset_fingerprint
 
 DEFAULT_BASELINE_PATH = "baseline_results.json"
 
@@ -46,8 +46,8 @@ def load_baseline(path: str = DEFAULT_BASELINE_PATH):
 def save_baseline(results: list, path: str = DEFAULT_BASELINE_PATH) -> None:
     baseline = {
         "saved_at": datetime.now(timezone.utc).isoformat(),
-        "dataset_version": DATASET_VERSION,
-        "dataset_fingerprint": dataset_fingerprint(),
+        "dataset_version": suite.active().version,
+        "dataset_fingerprint": suite.active().fingerprint(),
         "results": {r["id"]: r["passed"] for r in results},
     }
     with open(path, "w", encoding="utf-8") as f:
@@ -91,8 +91,8 @@ def print_comparison(comparison: dict, baseline: dict) -> None:
     print("\n=== REGRESSION CHECK ===")
     print(f"Baseline dataset version: {baseline.get('dataset_version', 'unknown')} "
           f"(fingerprint {baseline.get('dataset_fingerprint', 'unknown')})")
-    print(f"Current dataset version:  {DATASET_VERSION} (fingerprint {dataset_fingerprint()})")
-    if baseline.get("dataset_fingerprint") != dataset_fingerprint():
+    print(f"Current dataset version:  {suite.active().version} (fingerprint {suite.active().fingerprint()})")
+    if baseline.get("dataset_fingerprint") != suite.active().fingerprint():
         print("NOTE: the dataset has changed since this baseline was saved -- the "
               "case-by-case comparison below only covers cases present in both.")
 

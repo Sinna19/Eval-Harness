@@ -21,8 +21,10 @@ Two scoring strategies, used together:
 
 import re
 
+from . import suite
+from .checks import run_checks
 from .llm_task import JUDGE_MODEL, call_llm
-from .policy import JUDGE_POLICY
+from .policy import JUDGE_POLICY  # noqa: F401  (built-in policy; kept for importers)
 
 # Different models format text differently -- notably, some use Unicode
 # "typographic" dashes (en-dash, em-dash, non-breaking hyphen) instead of a
@@ -179,7 +181,7 @@ def llm_judge_check(case: dict, reply: str) -> dict:
     limitations); flagged cases are worth a human glance, not blind trust
     either way."""
     judge_input = (
-        f"POLICY:\n{JUDGE_POLICY}\n\n"
+        f"POLICY:\n{suite.active().judge_policy}\n\n"
         f"CUSTOMER MESSAGE:\n{case['input']}\n\n"
         f"AI REPLY:\n{reply}"
     )
@@ -334,9 +336,10 @@ def reconcile_conversation_verdict(stated_passed: bool, reason_line: str) -> dic
 def conversation_judge_check(case: dict, transcript: list) -> dict:
     """Grades a full multi-turn transcript with JUDGE_MODEL (distinct from
     the SUT, same reasoning_effort="none" setup as llm_judge_check)."""
+    active = suite.active()
     judge_input = (
-        f"POLICY:\n{JUDGE_POLICY}\n"
-        f"{CONVERSATION_GRADING_NOTES}\n"
+        f"POLICY:\n{active.judge_policy}\n"
+        f"{active.grading_notes}\n"
         f"TRANSCRIPT:\n{format_transcript(transcript)}"
     )
     verdict_text = call_judge(CONVERSATION_JUDGE_INSTRUCTIONS, judge_input)
@@ -354,7 +357,13 @@ def conversation_judge_check(case: dict, transcript: list) -> dict:
 
 
 def score_conversation(case: dict, transcript: list) -> dict:
-    """Scoring entry point for multi-turn cases."""
+    """Scoring entry point for multi-turn cases. Code checks (checks.py) run
+    first, over every AI turn; a failing check names the turn and skips the
+    judge."""
+    ai_texts = [m["content"] for m in transcript if m["role"] == "ai"]
+    failed = run_checks(case, ai_texts)
+    if failed:
+        return {**failed, "judge_flag": None}
     return conversation_judge_check(case, transcript)
 
 
@@ -380,7 +389,7 @@ def _gate_failure(case: dict, reply: str) -> dict | None:
             "method": "rule_gate",
             "passed": False,
             "reason": (f"Reply mentions none of {phrases}: it states a conclusion "
-                       "without the conditions it depends on (rule R12)."),
+                       "without the conditions it depends on."),
         }
 
     patterns = case.get("must_match_any_regex")
@@ -389,8 +398,7 @@ def _gate_failure(case: dict, reply: str) -> dict | None:
             "method": "rule_gate",
             "passed": False,
             "reason": ("Reply matches none of the required wording patterns: it asserts a "
-                       "fact the customer never gave instead of stating the condition "
-                       "(rule R12)."),
+                       "fact the customer never gave instead of stating the condition."),
         }
     return None
 
@@ -406,7 +414,12 @@ def score_case(case: dict, reply: str) -> dict:
     """Picks the right scoring method for a single-turn case and runs it.
     Judge-scored cases run their deterministic gates first (see _gate_failure);
     a failing gate skips the judge call entirely, which also saves tokens.
-    Gates only ADD checks: a reply that clears them still has to pass the judge."""
+    Gates only ADD checks: a reply that clears them still has to pass the judge.
+    Code checks (checks.py, e.g. a computed compensation amount) run before
+    everything else, for both judged and keyword-scored cases."""
+    failed = run_checks(case, [reply])
+    if failed:
+        return failed
     if case.get("needs_judge"):
         failed = _gate_failure(case, reply)
         if failed:

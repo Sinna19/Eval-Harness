@@ -23,8 +23,9 @@ import json
 import time
 from collections import defaultdict
 
+from . import suite
 from .harness import run_suite
-from .test_cases import TEST_CASES
+from .stats import pass_hat_k
 
 
 def run_multiple(n_runs: int):
@@ -82,13 +83,36 @@ def aggregate(all_runs):
     return by_case
 
 
+def reliability(by_case) -> dict:
+    """pass^k for the suite: the chance a case passes on EVERY one of k tries,
+    averaged over cases, next to the plain average pass rate (pass^1).
+
+    k is the smallest number of judged runs any case has (errored runs are
+    left out, see aggregate), so every case is measured on the same k. The
+    gap between pass^1 and pass^k is the flakiness cost: 0.90 vs 0.70 means
+    one case in five that "usually passes" lets a customer down sometimes."""
+    judged = {cid: s for cid, s in by_case.items() if s["total"] > 0}
+    if not judged:
+        return {"k": None, "pass_at_1": None, "pass_hat_k": None, "cases": 0, "per_case": {}}
+    k = min(s["total"] for s in judged.values())
+    per_case = {cid: pass_hat_k(s["passes"], s["total"], k) for cid, s in judged.items()}
+    p1 = sum(s["passes"] / s["total"] for s in judged.values()) / len(judged)
+    return {
+        "k": k,
+        "pass_at_1": round(p1, 3),
+        "pass_hat_k": round(sum(per_case.values()) / len(per_case), 3),
+        "cases": len(judged),
+        "per_case": per_case,
+    }
+
+
 def print_summary(by_case, n_runs):
     print(f"\n{'=' * 60}")
     print(f"STABILITY SUMMARY across {n_runs} runs")
     print(f"{'=' * 60}\n")
 
     # Keep the original test_cases.py ordering for readability.
-    case_order = [c["id"] for c in TEST_CASES]
+    case_order = [c["id"] for c in suite.active().cases]
 
     unstable, inconclusive = [], []
     for case_id in case_order:
@@ -106,6 +130,12 @@ def print_summary(by_case, n_runs):
         print(f"{marker}{case_id:<28} {stats['passes']}/{stats['total']} passed ({rate:.0f}%){err_note}")
         if rate not in (0, 100):
             unstable.append((case_id, stats))
+
+    rel = reliability(by_case)
+    if rel["k"]:
+        print(f"\nReliability over {rel['cases']} case(s): pass^1 = {rel['pass_at_1']:.2f}, "
+              f"pass^{rel['k']} = {rel['pass_hat_k']:.2f}  (pass^{rel['k']}: chance a case passes "
+              f"all {rel['k']} tries)")
 
     print()
     if inconclusive:
@@ -146,6 +176,7 @@ def save_report(all_runs, by_case, target_runs, path="stability_report.json"):
             }
             for case_id, stats in by_case.items()
         },
+        "reliability": reliability(by_case),
         "raw_runs": all_runs,
     }
     with open(path, "w", encoding="utf-8") as f:

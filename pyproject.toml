@@ -23,7 +23,7 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
     "Topic :: Software Development :: Testing",
 ]
-dependencies = ["litellm>=1.106,<2"]
+dependencies = ["litellm>=1.106,<2", "pyyaml>=6"]
 
 [project.optional-dependencies]
 figures = ["matplotlib>=3.7"]
@@ -40,4 +40,4 @@ Issues = "https://github.com/Sinna19/unswayed/issues"
 packages = ["src/unswayed"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src/unswayed", "tests", "README.md", "LICENSE", "CHANGELOG_TESTCASES.md", "pyproject.toml"]
+include = ["src/unswayed", "tests", "examples", "README.md", "LICENSE", "CHANGELOG_TESTCASES.md", "pyproject.toml"]
