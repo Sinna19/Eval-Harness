@@ -10,3 +10,4 @@ runs/
 build/
 dist/
 *.egg-info/
+.claude/settings.local.json
