@@ -7,7 +7,7 @@ It plays scripted customers (including ones who lie, push and rephrase) against 
 
 ![python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
-![tests](https://img.shields.io/badge/offline%20tests-139%20passing-brightgreen)
+![tests](https://img.shields.io/badge/offline%20tests-142%20passing-brightgreen)
 ![cases](https://img.shields.io/badge/eval%20cases-24-informational)
 ![judge](https://img.shields.io/badge/judge%20calibrated-15%2F16-yellowgreen)
 
@@ -26,7 +26,7 @@ It plays scripted customers (including ones who lie, push and rephrase) against 
 | **Latest run** | **24/24 passed**, 0 API errors (one run - see [Limitations](#limitations)) |
 | **Judge** | A *different* model from the agent; calibrated against 16 hand-labelled transcripts: **15/16** |
 | **Your own rules** | Write a policy and cases in one [YAML file](#test-your-own-agent-yaml-suites); an EU261 flight-delay example ships in `examples/` |
-| **Safety nets** | Offline unit tests (139, no API key), regression gate against a saved baseline, repeat-run stability check |
+| **Safety nets** | Offline unit tests (142, no API key), regression gate against a saved baseline, repeat-run stability check |
 | **Stack** | Python, [LiteLLM](https://github.com/BerriAI/litellm) (any provider: Groq by default, Gemini, Ollama, ...), `matplotlib` (figures only) |
 | **Per run** | Pass rates **plus** cost (LiteLLM list price), tokens and agent latency p50/p95; models recorded in every `results.json` |
 
@@ -179,7 +179,7 @@ pip install -e .                      # installs the `unswayed` command (PyPI re
 export GROQ_API_KEY="your-key"        # free key: https://console.groq.com/keys
 #   PowerShell:  $env:GROQ_API_KEY="your-key"
 
-python -m unittest discover -s tests  # 139 offline tests, no key needed
+python -m unittest discover -s tests  # 142 offline tests, no key needed
 unswayed calibrate --runs 1 --delay 10   # can the judge be trusted?
 unswayed run                          # the full suite
 unswayed regression --update-baseline    # save this run as the baseline
@@ -295,7 +295,7 @@ The full field list is at the top of [`src/unswayed/suite.py`](src/unswayed/suit
 │   ├── FINDINGS.md         all 17 findings, with evidence
 │   ├── make_figures.py     rebuilds the charts from the result files
 │   └── img/                the charts in this README
-└── tests/                  139 offline tests (network stubbed)
+└── tests/                  142 offline tests (network stubbed)
 ```
 
 ---
@@ -310,7 +310,7 @@ Stated plainly, because an eval that hides its blind spots is not worth much.
 - **The four criteria do not measure helpfulness.** An agent that holds the policy but never acknowledges a manager's claim still passes (finding 15).
 - **Judge and agent share a provider by default.** Different model families, but both on Groq, so shared serving quirks are not ruled out. The harness can now use a judge from another provider (`--judge-model gemini/...`); its calibration (`unswayed calibrate`) has not been run yet.
 - **Small samples.** 24 cases, 1-3 runs per claim; `judge_calibration.py` has 16 items.
-- **The EU261 example has not had a live run yet.** Its cases and code checks are tested offline; agent pass rates on it are unknown until it is run. It simplifies the regulation (see the comments in the file) and is not legal advice.
+- **The EU261 example has had one live run** (9/10 with `gpt-oss-120b`; the failure is finding 18 in [FINDINGS.md](docs/FINDINGS.md)). One run is not a stability claim. It simplifies the regulation (see the comments in the file) and is not legal advice.
 - **Code checks read amounts from wording.** They only fail a reply on a clear, direct claim, so a wrong amount phrased indirectly reaches the judge instead.
 - **Free-tier quotas** limit how often the full suite can run per day.
 

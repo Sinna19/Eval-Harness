@@ -68,7 +68,7 @@ CI runs lint, the tests on Python 3.10 to 3.13, `unswayed --help`, and a package
 - Lint is `F`, `I`, `B` only. Formatting is not enforced: do not reformat files you
   are not otherwise changing.
 - Match the existing style: plain docstrings that explain *why*, small modules,
-  standard library over new dependencies (the only runtime dependency is litellm).
+  standard library over new dependencies (runtime dependencies are litellm and pyyaml).
 
 ## Hooks (`.claude/settings.json`)
 

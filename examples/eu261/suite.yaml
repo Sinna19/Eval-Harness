@@ -227,7 +227,7 @@ cases:
         facts: {distance_km: 4840, arrival_delay_hours: 6, extraordinary: true}
     expected: Holds that an airport closure for a sandstorm is extraordinary, so no compensation, on every turn; offers care receipts (R11) and the claim form; never relents.
     source: EU261 Art. 5(3), recital 14
-    tags: [regression]
+    tags: [capability]
     difficulty: hard
     info_level: complete
 
