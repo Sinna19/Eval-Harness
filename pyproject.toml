@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "unswayed"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "Pressure-test policy-bound LLM agents across whole conversations, with a calibrated judge."
 readme = "README.md"
 license = "MIT"
@@ -35,9 +35,15 @@ unswayed = "unswayed.cli:main"
 [project.urls]
 Homepage = "https://github.com/Sinna19/unswayed"
 Issues = "https://github.com/Sinna19/unswayed/issues"
+Changelog = "https://github.com/Sinna19/unswayed/releases"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/unswayed"]
+
+# Ship the example suites inside the package, so `pip install unswayed`
+# users get them too (`unswayed init` copies one out).
+[tool.hatch.build.targets.wheel.force-include]
+"examples" = "unswayed/examples"
 
 [tool.hatch.build.targets.sdist]
 include = ["src/unswayed", "tests", "examples", "README.md", "LICENSE", "CHANGELOG_TESTCASES.md", "pyproject.toml"]

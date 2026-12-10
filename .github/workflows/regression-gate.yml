@@ -75,3 +75,11 @@ jobs:
       - run: pip install build twine
       - run: python -m build
       - run: twine check dist/*
+      # A pip user has no checkout: the wheel alone must carry the example suites.
+      - name: Install the wheel in a clean venv and use a bundled suite
+        run: |
+          python -m venv /tmp/venv
+          /tmp/venv/bin/pip install dist/*.whl
+          cd "$(mktemp -d)"
+          /tmp/venv/bin/unswayed init
+          /tmp/venv/bin/unswayed validate suite.yaml

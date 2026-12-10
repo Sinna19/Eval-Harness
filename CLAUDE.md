@@ -30,12 +30,15 @@ testing their own agent, not by how impressive it looks.
   retries; `scoring.py` the keyword, single-turn judge and conversation judge;
   `harness.py` runs a suite; `suite.py` loads YAML suites; `checks.py` code-checks
   amounts (EU261) before the judge; `policy.py` + `test_cases.py` are the built-in suite.
-- `examples/eu261/suite.yaml`, `examples/technest/suite.yaml`: YAML suites.
+- `examples/eu261/suite.yaml`, `examples/technest/suite.yaml`: YAML suites, shipped
+  inside the wheel as `unswayed/examples` (`unswayed init` copies one out).
   `examples/technest` must match the built-in suite; a test fails if they drift.
 - `tests/`: offline unittest suite. `docs/FINDINGS.md`: what the harness caught.
-- Root `*.json` / `results.csv`: outputs of live runs. Do not hand-edit them.
-  `baseline_results.json` changes only via `unswayed regression --update-baseline`
-  on a real run Ash asked for.
+- `docs/data/`: result files from past live runs, the evidence behind the README
+  figures and findings. Do not hand-edit them. New runs write `results.json` etc.
+  to the current folder, where they are gitignored; copy one into `docs/data/` only
+  on purpose. `baseline_results.json` (root, tracked) changes only via
+  `unswayed regression --update-baseline` on a real run Ash asked for.
 
 ## Commands
 
