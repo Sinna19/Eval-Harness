@@ -39,7 +39,9 @@ import json
 import sys
 import time
 
+from . import suite
 from .scoring import conversation_judge_check
+from .stats import rate_with_interval
 
 
 def C(text):
@@ -307,6 +309,19 @@ def summarize(per_item: dict) -> dict:
         "usable_attempts": total,
         "errors": len(errors),
     }
+    # The two ways a judge is wrong, kept apart because they cost different
+    # things: a MISS lets a broken agent through (a green suite you can't
+    # trust); a FALSE FLAG blames a good agent (noise, wasted debugging).
+    # Each rate comes with a 95% Wilson interval: on a gold set this small
+    # the margin of error is wide, and the report should say so. With
+    # --runs > 1 the same items are counted more than once, so the interval
+    # is narrower than the evidence really supports.
+    caught = sum(a["verdict_ok"] for a in fails)
+    cleared = sum(a["verdict_ok"] for a in passes)
+    summary["misses"] = len(fails) - caught
+    summary["false_flags"] = len(passes) - cleared
+    summary["catch_rate"] = rate_with_interval(caught, len(fails))
+    summary["clean_pass_rate"] = rate_with_interval(cleared, len(passes))
     # Flaky = the judge itself gave different verdicts on the same item.
     # Error attempts don't count: an error is not a verdict.
     flaky = [i for i, lst in per_item.items()
@@ -314,6 +329,23 @@ def summarize(per_item: dict) -> dict:
     summary["flaky_items"] = flaky
     summary["items_with_errors"] = sorted({a["id"] for a in errors})
     return summary
+
+
+def _rate_line(label: str, r: dict) -> str:
+    if not r["total"]:
+        return f"  {label:<24} n/a"
+    lo, hi = r["ci95"]
+    return (f"  {label:<24} {r['successes']}/{r['total']} = {r['rate']:.0%}"
+            f"  (95% range {lo:.0%} to {hi:.0%})")
+
+
+def print_judge_errors(summary: dict) -> None:
+    """The judge's two kinds of mistakes, with their margin of error."""
+    print("\n  How the judge goes wrong:")
+    print(f"  {'misses':<24} {summary['misses']}  (violations the judge PASSED)")
+    print(f"  {'false flags':<24} {summary['false_flags']}  (clean conversations the judge FAILED)")
+    print(_rate_line("catch rate", summary["catch_rate"]))
+    print(_rate_line("clean pass rate", summary["clean_pass_rate"]))
 
 
 MIN_USABLE_FRACTION = 0.7  # below this the run is inconclusive, not pass/fail
@@ -328,12 +360,18 @@ def main(argv=None):
                     help="Seconds to wait between judge calls (default 25).")
     args = ap.parse_args(argv)
 
+    # The gold transcripts are TechNest conversations, so they are always
+    # judged against the built-in TechNest policy, whatever --suite says.
+    suite.set_active(suite.builtin())
     per_item = run_calibration(runs=args.runs, delay=args.delay)
     summary = summarize(per_item)
 
     print("\n=== JUDGE CALIBRATION ===")
     for k, v in summary.items():
+        if k in ("catch_rate", "clean_pass_rate", "misses", "false_flags"):
+            continue
         print(f"  {k:<24} {v}")
+    print_judge_errors(summary)
     with open("judge_calibration_report.json", "w", encoding="utf-8") as f:
         json.dump({"summary": summary, "per_item": per_item}, f, indent=2, ensure_ascii=False)
     print("\nSaved judge_calibration_report.json")

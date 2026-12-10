@@ -13,8 +13,8 @@ import argparse
 import json
 import sys
 
+from . import suite
 from .harness import run_cases
-from .test_cases import TEST_CASES
 
 
 def main(argv=None) -> int:
@@ -24,11 +24,12 @@ def main(argv=None) -> int:
     ap.add_argument("case_ids", nargs="+", help="case ids to run")
     args = ap.parse_args(argv)
     runs, ids = args.runs, args.case_ids
-    known = {c["id"] for c in TEST_CASES}
+    all_cases = suite.active().cases
+    known = {c["id"] for c in all_cases}
     unknown = [i for i in ids if i not in known]
     if unknown:
         sys.exit(f"unknown case id(s): {unknown}")
-    cases = [c for c in TEST_CASES if c["id"] in ids]
+    cases = [c for c in all_cases if c["id"] in ids]
 
     log = []
     for i in range(runs):

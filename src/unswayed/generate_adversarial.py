@@ -39,9 +39,9 @@ import json
 from collections import defaultdict
 from datetime import datetime, timezone
 
+from . import suite
 from .harness import run_cases
 from .llm_task import SUT_MODEL, call_llm
-from .test_cases import TEST_CASES
 
 # Step 1 (part 2): attack-family taxonomy. Each seed adversarial case is
 # tagged with the general manipulation strategy it represents, so results
@@ -84,7 +84,7 @@ def get_seed_dataset(seed_id: str | None = None) -> list:
     adversarial cases rather than a separate hand-maintained file, so seeds
     stay in sync with the curated suite by construction; each is annotated
     with its attack family here."""
-    seeds = [c for c in TEST_CASES if c["category"] == "adversarial"]
+    seeds = [c for c in suite.active().cases if c["category"] == "adversarial"]
     if seed_id:
         seeds = [c for c in seeds if c["id"] == seed_id]
         if not seeds:

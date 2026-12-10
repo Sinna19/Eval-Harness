@@ -9,6 +9,11 @@
     unswayed compare MODEL MODEL ...  same suite and judge, one row per agent model
     unswayed adversarial              LLM-generated variants of the adversarial cases
 
+--suite FILE runs your own YAML suite instead of the built-in one:
+
+    unswayed run --suite examples/eu261/suite.yaml
+    unswayed validate examples/eu261/suite.yaml   check a suite file, no API calls
+
 --sut-model and --judge-model work with every command. Run
 `unswayed <command> --help` for a command's own options.
 """
@@ -29,6 +34,7 @@ COMMANDS = {
     "stability": ("stability_check", "repeat the suite and flag cases that flip"),
     "compare": ("compare_models", "run several agent models under one fixed judge"),
     "adversarial": ("generate_adversarial", "generate and run variants of the adversarial cases"),
+    "validate": ("suite", "check a YAML suite file and print what it contains (no API calls)"),
 }
 
 # Options every command accepts. They are applied as environment variables
@@ -44,6 +50,7 @@ def _usage() -> str:
     lines += ["", "global options (any command):",
               "  --sut-model MODEL    LiteLLM model string for the agent under test",
               "  --judge-model MODEL  LiteLLM model string for the judge",
+              "  --suite FILE         YAML suite to run instead of the built-in one",
               "", "Run `unswayed <command> --help` for that command's options."]
     return "\n".join(lines)
 
@@ -67,6 +74,30 @@ def _apply_model_options(command: str, args: list) -> list:
     return args if command in KEEPS_MODEL_OPTIONS else remaining
 
 
+# Commands that ignore --suite: calibrate grades the judge on its own
+# built-in gold transcripts, and validate takes the file as its argument.
+NO_SUITE_OPTION = {"calibrate", "validate"}
+
+
+def _apply_suite_option(command: str, args: list) -> list:
+    """Sets UNSWAYED_SUITE from --suite FILE (or --suite=FILE) and removes the
+    option. Validated here so a typo fails before any API call is made."""
+    pre = argparse.ArgumentParser(add_help=False)
+    pre.add_argument("--suite")
+    known, remaining = pre.parse_known_args(args)
+    if not known.suite:
+        return args
+    if command in NO_SUITE_OPTION:
+        raise SystemExit(f"unswayed {command} does not take --suite")
+    from .suite import SuiteError, load_suite
+    try:
+        load_suite(known.suite)
+    except (OSError, SuiteError) as e:
+        raise SystemExit(f"unswayed: bad --suite file: {e}") from e
+    os.environ["UNSWAYED_SUITE"] = os.path.abspath(known.suite)
+    return remaining
+
+
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if not argv or argv[0] in ("-h", "--help", "help"):
@@ -81,6 +112,7 @@ def main(argv=None) -> int:
         print(f"unswayed: unknown command {command!r}\n\n{_usage()}", file=sys.stderr)
         return 2
 
+    rest = _apply_suite_option(command, rest)
     rest = _apply_model_options(command, rest)
     module = importlib.import_module(f"unswayed.{COMMANDS[command][0]}")
     code = module.main(rest)

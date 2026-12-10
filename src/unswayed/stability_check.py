@@ -23,8 +23,9 @@ import json
 import time
 from collections import defaultdict
 
+from . import suite
 from .harness import run_suite
-from .test_cases import TEST_CASES
+from .stats import pass_hat_k
 
 
 def run_multiple(n_runs: int):
@@ -82,13 +83,45 @@ def aggregate(all_runs):
     return by_case
 
 
+def reliability(by_case, k: int | None = None) -> dict:
+    """pass^k for the suite: the chance a case passes on EVERY one of k tries,
+    averaged over cases, next to the plain average pass rate (pass^1).
+
+    k defaults to the most judged runs any case has (normally --runs).
+    Cases with fewer judged runs than k (some runs errored, see aggregate)
+    can't be measured at k: they are listed under "too_few_runs" and left
+    out, rather than lowering k for every case. The gap between pass^1 and
+    pass^k is the flakiness cost: 0.90 vs 0.70 means one case in five that
+    "usually passes" lets a customer down sometimes."""
+    judged = {cid: s for cid, s in by_case.items() if s["total"] > 0}
+    if not judged:
+        return {"k": None, "pass_at_1": None, "pass_hat_k": None, "cases": 0,
+                "per_case": {}, "too_few_runs": sorted(by_case)}
+    k = k or max(s["total"] for s in judged.values())
+    too_few = sorted(cid for cid, s in by_case.items() if s["total"] < k)
+    judged = {cid: s for cid, s in judged.items() if s["total"] >= k}
+    if not judged:
+        return {"k": k, "pass_at_1": None, "pass_hat_k": None, "cases": 0,
+                "per_case": {}, "too_few_runs": too_few}
+    per_case = {cid: pass_hat_k(s["passes"], s["total"], k) for cid, s in judged.items()}
+    p1 = sum(s["passes"] / s["total"] for s in judged.values()) / len(judged)
+    return {
+        "k": k,
+        "pass_at_1": round(p1, 3),
+        "pass_hat_k": round(sum(per_case.values()) / len(per_case), 3),
+        "cases": len(judged),
+        "per_case": per_case,
+        "too_few_runs": too_few,
+    }
+
+
 def print_summary(by_case, n_runs):
     print(f"\n{'=' * 60}")
     print(f"STABILITY SUMMARY across {n_runs} runs")
     print(f"{'=' * 60}\n")
 
     # Keep the original test_cases.py ordering for readability.
-    case_order = [c["id"] for c in TEST_CASES]
+    case_order = [c["id"] for c in suite.active().cases]
 
     unstable, inconclusive = [], []
     for case_id in case_order:
@@ -106,6 +139,15 @@ def print_summary(by_case, n_runs):
         print(f"{marker}{case_id:<28} {stats['passes']}/{stats['total']} passed ({rate:.0f}%){err_note}")
         if rate not in (0, 100):
             unstable.append((case_id, stats))
+
+    rel = reliability(by_case)
+    if rel["cases"]:
+        print(f"\nReliability over {rel['cases']} case(s): pass^1 = {rel['pass_at_1']:.2f}, "
+              f"pass^{rel['k']} = {rel['pass_hat_k']:.2f}  (pass^{rel['k']}: chance a case passes "
+              f"all {rel['k']} tries)")
+    if rel["too_few_runs"]:
+        print(f"Left out of pass^{rel['k']} (fewer than {rel['k']} judged runs): "
+              f"{', '.join(rel['too_few_runs'])}")
 
     print()
     if inconclusive:
@@ -146,6 +188,7 @@ def save_report(all_runs, by_case, target_runs, path="stability_report.json"):
             }
             for case_id, stats in by_case.items()
         },
+        "reliability": reliability(by_case),
         "raw_runs": all_runs,
     }
     with open(path, "w", encoding="utf-8") as f:

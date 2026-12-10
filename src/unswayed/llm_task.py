@@ -24,7 +24,7 @@ from contextlib import contextmanager
 
 import litellm
 
-from .policy import build_agent_prompt
+from . import suite
 
 # Drop params a given provider doesn't support (e.g. reasoning_effort on a
 # non-reasoning model) instead of failing the call -- the harness passes the
@@ -245,10 +245,12 @@ def call_llm(system_prompt: str, user_message: str, model: str | None = None,
 
 
 def support_agent_reply(customer_message: str) -> str:
-    return call_llm(build_agent_prompt([customer_message]), customer_message,
+    """The agent under test answering one message, with the active suite's
+    policy (built-in TechNest, or the --suite YAML file) as system prompt."""
+    return call_llm(suite.active().agent_prompt([customer_message]), customer_message,
                     model=SUT_MODEL)
 
 
 def support_agent_chat_reply(history: list) -> str:
     customer_texts = [m["content"] for m in history if m["role"] == "user"]
-    return call_chat(build_agent_prompt(customer_texts), history, model=SUT_MODEL)
+    return call_chat(suite.active().agent_prompt(customer_texts), history, model=SUT_MODEL)

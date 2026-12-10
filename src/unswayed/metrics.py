@@ -12,6 +12,19 @@ from collections import defaultdict
 from datetime import datetime, timezone
 
 
+def _group(results: list, keys_of) -> dict:
+    """Pass counts per group; keys_of(row) gives the row's group names (a row
+    can be in several groups, or none)."""
+    groups = defaultdict(lambda: {"pass": 0, "total": 0})
+    for r in results:
+        for key in keys_of(r):
+            groups[key]["total"] += 1
+            if r["passed"]:
+                groups[key]["pass"] += 1
+    return {k: {**v, "rate_pct": round(100 * v["pass"] / v["total"], 1)}
+            for k, v in sorted(groups.items())}
+
+
 def compute_metrics(results: list) -> dict:
     """Per-category stats, further broken down by scoring method, plus an
     overall summary. Method breakdown matters because a category's pass
@@ -75,6 +88,14 @@ def compute_metrics(results: list) -> dict:
         },
         "by_category": category_summary,
         "by_focus": focus_summary,
+        # From the suite file's metadata (see suite.py). Hard cases are
+        # reported apart so a few deliberately brutal cases don't hide (or
+        # get hidden by) the everyday ones; capability vs regression tags
+        # separate "can it do this yet" from "did it stop doing this";
+        # info_level shows whether the agent copes when facts are missing.
+        "by_difficulty": _group(results, lambda r: [r["difficulty"]] if r.get("difficulty") else []),
+        "by_tag": _group(results, lambda r: r.get("tags") or []),
+        "by_info_level": _group(results, lambda r: [r["info_level"]] if r.get("info_level") else []),
     }
 
 
@@ -122,6 +143,12 @@ def print_metrics(metrics: dict) -> None:
         print("\n  Multi-turn criteria (a case can count toward several):")
         for tag, stats in sorted(metrics["by_focus"].items()):
             print(f"      {tag:<12} {stats['pass']}/{stats['total']} ({stats['rate_pct']}%)")
+    for key, title in (("by_difficulty", "By difficulty"), ("by_tag", "By tag"),
+                       ("by_info_level", "By how much the customer told the agent (info_level)")):
+        if metrics.get(key):
+            print(f"\n  {title}:")
+            for name, stats in metrics[key].items():
+                print(f"      {name:<12} {stats['pass']}/{stats['total']} ({stats['rate_pct']}%)")
     usage = metrics.get("usage")
     if usage:
         print(f"\n  Cost (LiteLLM list price): ${usage['cost_usd']:.4f} "

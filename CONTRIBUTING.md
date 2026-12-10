@@ -30,6 +30,19 @@ The suite is versioned. If you add, remove or rewrite a case in
 `CHANGELOG_TESTCASES.md` saying why. See the docstring at the top of
 `src/unswayed/test_cases.py`.
 
+`examples/technest/suite.yaml` is the same suite as YAML, and a test fails
+if the two drift apart. If you change the built-in cases or policy, update
+the YAML file to match.
+
+## Adding an example suite
+
+Example suites live in `examples/<name>/suite.yaml`. Run
+`unswayed validate examples/<name>/suite.yaml` before opening a pull request,
+and give every case `expected` and `source` so a reader can tell what a
+correct answer looks like and where the rule comes from. If answers have one
+right number, add a code check (`src/unswayed/checks.py`) rather than leaving
+it to the judge.
+
 ## Reporting a finding
 
 If the harness got a verdict wrong (a false pass or a false fail), please

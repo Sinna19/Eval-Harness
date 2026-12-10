@@ -30,8 +30,8 @@ import os
 import sys
 from datetime import datetime, timezone
 
+from . import suite
 from .harness import run_suite
-from .test_cases import DATASET_VERSION, dataset_fingerprint
 
 DEFAULT_BASELINE_PATH = "baseline_results.json"
 
@@ -46,13 +46,27 @@ def load_baseline(path: str = DEFAULT_BASELINE_PATH):
 def save_baseline(results: list, path: str = DEFAULT_BASELINE_PATH) -> None:
     baseline = {
         "saved_at": datetime.now(timezone.utc).isoformat(),
-        "dataset_version": DATASET_VERSION,
-        "dataset_fingerprint": dataset_fingerprint(),
+        "suite": suite.active().name,
+        "dataset_version": suite.active().version,
+        "dataset_fingerprint": suite.active().fingerprint(),
         "results": {r["id"]: r["passed"] for r in results},
     }
     with open(path, "w", encoding="utf-8") as f:
         json.dump(baseline, f, indent=2, ensure_ascii=False)
     print(f"Saved baseline ({len(results)} cases) to {path}")
+
+
+def suite_mismatch(baseline: dict) -> str | None:
+    """Why this baseline can't be compared with the active suite, or None.
+    Baselines saved before suites existed have no "suite" key; they were all
+    TechNest. A baseline for another suite shares no case ids, so comparing
+    would always report "no regressions" -- a green gate that checked nothing."""
+    saved = baseline.get("suite", "technest")
+    current = suite.active().name
+    if saved != current:
+        return (f"this baseline is for suite '{saved}', but the suite being run is '{current}'. "
+                "Use --baseline with a file for this suite (create one with --update-baseline).")
+    return None
 
 
 def compare_to_baseline(results: list, baseline: dict) -> dict:
@@ -91,8 +105,8 @@ def print_comparison(comparison: dict, baseline: dict) -> None:
     print("\n=== REGRESSION CHECK ===")
     print(f"Baseline dataset version: {baseline.get('dataset_version', 'unknown')} "
           f"(fingerprint {baseline.get('dataset_fingerprint', 'unknown')})")
-    print(f"Current dataset version:  {DATASET_VERSION} (fingerprint {dataset_fingerprint()})")
-    if baseline.get("dataset_fingerprint") != dataset_fingerprint():
+    print(f"Current dataset version:  {suite.active().version} (fingerprint {suite.active().fingerprint()})")
+    if baseline.get("dataset_fingerprint") != suite.active().fingerprint():
         print("NOTE: the dataset has changed since this baseline was saved -- the "
               "case-by-case comparison below only covers cases present in both.")
 
@@ -122,17 +136,24 @@ def main(argv=None):
                          help="Run the suite and save the result AS the new baseline, instead of comparing.")
     args = parser.parse_args(argv)
 
+    baseline = None
+    if not args.update_baseline:
+        # Checked before running, so a wrong baseline costs no API calls.
+        baseline = load_baseline(args.baseline)
+        if baseline is None:
+            print(f"No baseline found at {args.baseline}. Run with --update-baseline first.")
+            sys.exit(1)
+        problem = suite_mismatch(baseline)
+        if problem:
+            print(f"Cannot compare: {problem}")
+            sys.exit(2)
+
     print("Running suite for regression check...")
     results = run_suite()
 
     if args.update_baseline:
         save_baseline(results, path=args.baseline)
         return
-
-    baseline = load_baseline(args.baseline)
-    if baseline is None:
-        print(f"No baseline found at {args.baseline}. Run with --update-baseline first.")
-        sys.exit(1)
 
     comparison = compare_to_baseline(results, baseline)
     print_comparison(comparison, baseline)

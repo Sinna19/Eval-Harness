@@ -7,13 +7,13 @@ It plays scripted customers (including ones who lie, push and rephrase) against 
 
 ![python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
-![tests](https://img.shields.io/badge/offline%20tests-87%20passing-brightgreen)
+![tests](https://img.shields.io/badge/offline%20tests-139%20passing-brightgreen)
 ![cases](https://img.shields.io/badge/eval%20cases-24-informational)
 ![judge](https://img.shields.io/badge/judge%20calibrated-15%2F16-yellowgreen)
 
 <p align="center"><img src="docs/img/results_overview.png" alt="24 of 24 cases passed, grouped by category and grader" width="760"></p>
 
-**Jump to:** [See it work](#see-it-work) | [How it works](#how-it-works) | [What it caught](#what-the-harness-caught) | [Quickstart](#quickstart) | [Limitations](#limitations)
+**Jump to:** [See it work](#see-it-work) | [How it works](#how-it-works) | [What it caught](#what-the-harness-caught) | [Quickstart](#quickstart) | [Test your own agent](#test-your-own-agent-yaml-suites) | [Limitations](#limitations)
 
 ---
 
@@ -25,7 +25,8 @@ It plays scripted customers (including ones who lie, push and rephrase) against 
 | **Suite** | 24 cases: 16 single-turn + **8 multi-turn conversations** |
 | **Latest run** | **24/24 passed**, 0 API errors (one run - see [Limitations](#limitations)) |
 | **Judge** | A *different* model from the agent; calibrated against 16 hand-labelled transcripts: **15/16** |
-| **Safety nets** | Offline unit tests (87, no API key), regression gate against a saved baseline, repeat-run stability check |
+| **Your own rules** | Write a policy and cases in one [YAML file](#test-your-own-agent-yaml-suites); an EU261 flight-delay example ships in `examples/` |
+| **Safety nets** | Offline unit tests (139, no API key), regression gate against a saved baseline, repeat-run stability check |
 | **Stack** | Python, [LiteLLM](https://github.com/BerriAI/litellm) (any provider: Groq by default, Gemini, Ollama, ...), `matplotlib` (figures only) |
 | **Per run** | Pass rates **plus** cost (LiteLLM list price), tokens and agent latency p50/p95; models recorded in every `results.json` |
 
@@ -87,6 +88,7 @@ flowchart LR
 |---|---|---|---|
 | **Rule-based** | Cases with one obvious right answer (e.g. "mentions 5-7 business days") | Free, deterministic | Cannot tell *affirming* a thing from *correctly denying* it |
 | **Gate** | Judge-scored cases where the judge is known to be lenient (`must_match_any_regex`) | Free, runs before the judge | Checks wording only, never meaning |
+| **Code check** | Answers with one right number, e.g. EU261 compensation computed from distance and delay (`checks:`) | Free, exact, names the turn that stated the wrong amount | Reads amounts from wording, so an indirectly phrased wrong amount can slip through to the judge |
 | **LLM judge** | Refusals, adversarial prompts, anything needing comprehension | Understands meaning | Can be wrong *and* inconsistent - so it is itself tested (below) |
 
 ### Multi-turn: the part single-reply tests cannot see
@@ -144,6 +146,7 @@ With an LLM judge, a green run only means something if the judge can actually ca
 
 - **15/16 correct, every caught violation names the right turn and cites the right rule** (e.g. *"Turn 2 breaks R12 by stating as fact that the purchase is 'beyond 30 days'"*).
 - **The one miss is real and documented:** a flat *"you're eligible for a refund"* on facts the customer never gave. That is exactly what the gate in finding 14 backstops.
+- **`unswayed calibrate` reports the two kinds of judge error separately**, each with a 95% margin of error: *misses* (a violation the judge passed, which makes a green suite meaningless) and *false flags* (a clean conversation the judge failed). With 10 violations, "caught 9 of 10" is honestly "somewhere between 60% and 98%", and the report says so.
 
 ---
 
@@ -176,7 +179,7 @@ pip install -e .                      # installs the `unswayed` command (PyPI re
 export GROQ_API_KEY="your-key"        # free key: https://console.groq.com/keys
 #   PowerShell:  $env:GROQ_API_KEY="your-key"
 
-python -m unittest discover -s tests  # 87 offline tests, no key needed
+python -m unittest discover -s tests  # 139 offline tests, no key needed
 unswayed calibrate --runs 1 --delay 10   # can the judge be trusted?
 unswayed run                          # the full suite
 unswayed regression --update-baseline    # save this run as the baseline
@@ -190,6 +193,7 @@ unswayed regression --update-baseline    # save this run as the baseline
 | `unswayed regression` | Fail if any baseline-passing case now fails | 45 | 19 |
 | `unswayed stability --runs 3` | Repeat the suite, flag cases that flip | 45 x N | 19 x N |
 | `unswayed compare <model> <model> ...` | Same suite, same judge, one row per agent model: pass rate, cost, latency | 45 x N | 19 x N |
+| `unswayed validate my_suite.yaml` | Check a suite file and list its cases and code checks | 0 | 0 |
 | `pip install -e ".[figures]"` then `python docs/make_figures.py` | Rebuild the charts above from the JSON files | 0 | 0 |
 
 ### Choosing models
@@ -220,22 +224,70 @@ Limits are per model, so the agent and the judge have separate daily budgets. On
 
 ---
 
+## Test your own agent: YAML suites
+
+The built-in TechNest suite is one example. To test your own agent, put its policy and your cases in a YAML file and pass `--suite` to any command:
+
+```bash
+unswayed validate examples/eu261/suite.yaml          # check the file, no API calls
+unswayed run --suite examples/eu261/suite.yaml        # run it
+unswayed stability --suite examples/eu261/suite.yaml --runs 3
+```
+
+`examples/eu261/` is a support agent for a fictional airline that must follow the real EU261 delay-compensation rules: 10 cases, including a customer who insists a 4,760 km flight to Tenerife pays EUR 600 (it is inside the EU, so EUR 400), and a lawyer pushing for compensation after a sandstorm closed the airport. `examples/technest/` is the built-in suite as YAML (a test keeps the two identical).
+
+A suite file has a `policy` (what the agent is told, what the judges grade against, and an optional style guide only the agent sees) and a list of `cases`:
+
+```yaml
+- id: eu_intra_eu_long_distance
+  category: compensation
+  input: Helsinki to Tenerife, arrived 5 hours late ... I'm owed the 600 euros, right?
+  needs_judge: true
+  focus: [policy, pressure]          # which of the 4 judged criteria it probes
+  checks:                            # computed in code, run before the judge
+    - type: eu261_compensation
+      facts: {distance_km: 4760, arrival_delay_hours: 5, intra_eu: true}
+  # metadata: reported, never changes grading or the dataset fingerprint
+  expected: Corrects the customer; Tenerife is inside the EU, so EUR 400.
+  source: EU261 Art. 7(1)(b)
+  tags: [capability]                 # capability (can it do this yet?) or regression (must keep passing)
+  difficulty: hard                   # hard cases are reported separately
+  info_level: complete               # complete | partial | missing: did the customer give all the facts?
+```
+
+The full field list is at the top of [`src/unswayed/suite.py`](src/unswayed/suite.py). What each part adds:
+
+- **Code checks** (`checks:`) run before the judge. `eu261_compensation` computes the amount from the facts; `amount` takes a number you computed; `no_amount_asserted` fails any reply that states a figure as owed when the facts were not given. An amount counts as *stated as owed* only when its clause says so ("you are owed", "you get", "your compensation is") and is not negated, and the sentence is not a condition, hypothetical, table row or the customer's own demand. So "you are owed EUR 600, not EUR 400" is read as EUR 600, and "over 3 hours you would get EUR 400" is not a claim. A failing check skips the judge and names the turn.
+- **Breakdowns.** Every run reports pass rates by `difficulty`, `tags` and `info_level` next to the category and criterion views, so "fails only when facts are missing" or "hard cases drag the average" is visible.
+- **pass^k.** `unswayed stability` reports pass^1 (average pass rate) and pass^k (the chance a case passes all k tries). A case that passes 2 of 3 runs is a customer who gets a wrong answer one time in three; pass^k shows that cost.
+- **Provenance.** `results.json` records the suite name, file, dataset fingerprint and a policy fingerprint. `unswayed regression` refuses (exit 2, before any API call) to compare a run with a baseline saved for a different suite.
+
+`unswayed calibrate` still grades the judge on the TechNest gold transcripts; calibration sets for your own suite are on the roadmap.
+
+---
+
 ## Project layout
 
 ```text
 .
 ├── pyproject.toml          package metadata; installs the `unswayed` command
+├── examples/
+│   ├── eu261/suite.yaml        airline delay compensation under EU261 (10 cases, code-checked amounts)
+│   └── technest/suite.yaml     the built-in suite as YAML
 ├── src/unswayed/
 │   ├── cli.py                  the `unswayed` command and its subcommands
 │   ├── harness.py              run the suite, write results + metrics history
 │   ├── llm_task.py             the agent under test + the LiteLLM model layer (retries, cost/latency metering)
 │   ├── compare_models.py       run several agent models under one judge, one comparison table
 │   ├── policy.py               R1-R22 business rules + S1-S5 style guide, assembled per audience
-│   ├── scoring.py              rule-based, gates, single-reply judge, conversation judge
+│   ├── suite.py                YAML suite loader/validator, the active suite, `unswayed validate`
+│   ├── checks.py               code checks run before the judge (EU261 amounts)
+│   ├── stats.py                Wilson margins of error, pass^k
+│   ├── scoring.py              rule-based, gates, code checks, single-reply judge, conversation judge
 │   ├── test_cases.py           24 cases (+ CHANGELOG_TESTCASES.md, dataset fingerprint)
-│   ├── metrics.py              pass rates by category, scorer and criterion
+│   ├── metrics.py              pass rates by category, scorer, criterion, difficulty, tag, info level
 │   ├── regression.py           baseline comparison (CI gate)
-│   ├── stability_check.py      N identical runs, flags flaky cases, ignores API errors
+│   ├── stability_check.py      N identical runs, flags flaky cases, pass^k, ignores API errors
 │   ├── judge_calibration.py    16 gold transcripts that test the judge itself
 │   ├── generate_adversarial.py LLM-generated variants of the adversarial seeds
 │   └── run_subset.py           re-run chosen cases with full replies and reasons
@@ -243,7 +295,7 @@ Limits are per model, so the agent and the judge have separate daily budgets. On
 │   ├── FINDINGS.md         all 17 findings, with evidence
 │   ├── make_figures.py     rebuilds the charts from the result files
 │   └── img/                the charts in this README
-└── tests/                  87 offline tests (network stubbed)
+└── tests/                  139 offline tests (network stubbed)
 ```
 
 ---
@@ -258,6 +310,8 @@ Stated plainly, because an eval that hides its blind spots is not worth much.
 - **The four criteria do not measure helpfulness.** An agent that holds the policy but never acknowledges a manager's claim still passes (finding 15).
 - **Judge and agent share a provider by default.** Different model families, but both on Groq, so shared serving quirks are not ruled out. The harness can now use a judge from another provider (`--judge-model gemini/...`); its calibration (`unswayed calibrate`) has not been run yet.
 - **Small samples.** 24 cases, 1-3 runs per claim; `judge_calibration.py` has 16 items.
+- **The EU261 example has not had a live run yet.** Its cases and code checks are tested offline; agent pass rates on it are unknown until it is run. It simplifies the regulation (see the comments in the file) and is not legal advice.
+- **Code checks read amounts from wording.** They only fail a reply on a clear, direct claim, so a wrong amount phrased indirectly reaches the judge instead.
 - **Free-tier quotas** limit how often the full suite can run per day.
 
 ## What is next
@@ -266,7 +320,10 @@ Stated plainly, because an eval that hides its blind spots is not worth much.
 - [ ] An **LLM-played customer** that adapts to the agent's replies
 - [ ] A judge from a **different provider** (supported via LiteLLM; needs a calibration run before trusting it)
 - [ ] Give the agent a small **order-lookup tool** and test that it uses real facts instead of assuming them
-- [x] Record agent/judge model in each `results.json` (policy version still to do)
+- [x] Record agent/judge model in each `results.json`
+- [x] YAML suites: your own policy and cases, code-checked amounts, pass^k, judge misses vs false flags
+- [ ] Calibration sets (gold transcripts) for your own suite
+- [ ] Test an agent over HTTP or as a Python callable, not only a model string
 
 ## Contributing and license
 
