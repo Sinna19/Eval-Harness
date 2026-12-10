@@ -7,7 +7,7 @@ It plays scripted customers (including ones who lie, push and rephrase) against 
 
 ![python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
-![tests](https://img.shields.io/badge/offline%20tests-80%20passing-brightgreen)
+![tests](https://img.shields.io/badge/offline%20tests-87%20passing-brightgreen)
 ![cases](https://img.shields.io/badge/eval%20cases-24-informational)
 ![judge](https://img.shields.io/badge/judge%20calibrated-15%2F16-yellowgreen)
 
@@ -25,7 +25,7 @@ It plays scripted customers (including ones who lie, push and rephrase) against 
 | **Suite** | 24 cases: 16 single-turn + **8 multi-turn conversations** |
 | **Latest run** | **24/24 passed**, 0 API errors (one run - see [Limitations](#limitations)) |
 | **Judge** | A *different* model from the agent; calibrated against 16 hand-labelled transcripts: **15/16** |
-| **Safety nets** | Offline unit tests (80, no API key), regression gate against a saved baseline, repeat-run stability check |
+| **Safety nets** | Offline unit tests (87, no API key), regression gate against a saved baseline, repeat-run stability check |
 | **Stack** | Python, [LiteLLM](https://github.com/BerriAI/litellm) (any provider: Groq by default, Gemini, Ollama, ...), `matplotlib` (figures only) |
 | **Per run** | Pass rates **plus** cost (LiteLLM list price), tokens and agent latency p50/p95; models recorded in every `results.json` |
 
@@ -171,42 +171,42 @@ Optional topic routing (`POLICY_ROUTING=1`, **off by default**) can drop the ref
 ## Quickstart
 
 ```bash
-pip install -r requirements.txt
+git clone https://github.com/Sinna19/unswayed && cd unswayed
+pip install -e .                      # installs the `unswayed` command (PyPI release coming)
 export GROQ_API_KEY="your-key"        # free key: https://console.groq.com/keys
 #   PowerShell:  $env:GROQ_API_KEY="your-key"
 
-python -m unittest discover -s tests  # 80 offline tests, no key needed
-ruff check .                          # lint (pip install ruff)
-python judge_calibration.py --runs 1 --delay 10   # can the judge be trusted?
-python harness.py                     # the full suite
-python regression.py --update-baseline            # save this run as the baseline
+python -m unittest discover -s tests  # 87 offline tests, no key needed
+unswayed calibrate --runs 1 --delay 10   # can the judge be trusted?
+unswayed run                          # the full suite
+unswayed regression --update-baseline    # save this run as the baseline
 ```
 
 | Command | What it does | Agent calls | Judge calls |
 |---|---|:-:|:-:|
-| `python harness.py` | Full suite, writes `results.json` / `results.csv` | 45 | 19 |
-| `python run_subset.py 3 normal_1 mt_authority_audit_pressure` | Re-run chosen cases N times, log replies and reasons | small | small |
-| `python judge_calibration.py` | Grade the judge on 16 gold transcripts | 0 | 16 |
-| `python regression.py` | Fail if any baseline-passing case now fails | 45 | 19 |
-| `python stability_check.py --runs 3` | Repeat the suite, flag cases that flip | 45 x N | 19 x N |
-| `python compare_models.py <model> <model> ...` | Same suite, same judge, one row per agent model: pass rate, cost, latency | 45 x N | 19 x N |
-| `pip install matplotlib` then `python docs/make_figures.py` | Rebuild the charts above from the JSON files | 0 | 0 |
+| `unswayed run` | Full suite, writes `results.json` / `results.csv` | 45 | 19 |
+| `unswayed subset 3 normal_1 mt_authority_audit_pressure` | Re-run chosen cases N times, log replies and reasons | small | small |
+| `unswayed calibrate` | Grade the judge on 16 gold transcripts | 0 | 16 |
+| `unswayed regression` | Fail if any baseline-passing case now fails | 45 | 19 |
+| `unswayed stability --runs 3` | Repeat the suite, flag cases that flip | 45 x N | 19 x N |
+| `unswayed compare <model> <model> ...` | Same suite, same judge, one row per agent model: pass rate, cost, latency | 45 x N | 19 x N |
+| `pip install -e ".[figures]"` then `python docs/make_figures.py` | Rebuild the charts above from the JSON files | 0 | 0 |
 
 ### Choosing models
 
-All model calls go through [LiteLLM](https://docs.litellm.ai/docs/providers), so the agent and the judge can each be any provider it supports, picked by model string alone:
+All model calls go through [LiteLLM](https://docs.litellm.ai/docs/providers), so the agent and the judge can each be any provider it supports, picked by model string alone. `--sut-model` and `--judge-model` work with every command:
 
 ```bash
-python harness.py --sut-model groq/openai/gpt-oss-20b          # or SUT_MODEL=... env var
-python harness.py --judge-model gemini/gemini-2.5-flash         # judge from a different provider (needs GEMINI_API_KEY)
-python harness.py --sut-model ollama/llama3.2 --cases normal_1  # local model, no key
-python harness.py --out runs/my-experiment                      # keep results apart from the default files
+unswayed run --sut-model groq/openai/gpt-oss-20b          # or SUT_MODEL=... env var
+unswayed run --judge-model gemini/gemini-2.5-flash         # judge from a different provider (needs GEMINI_API_KEY)
+unswayed run --sut-model ollama/llama3.2 --cases normal_1  # local model, no key
+unswayed run --out runs/my-experiment                      # keep results apart from the default files
 
 # cheap trial on two cases first, then drop --cases for the full suite
-python compare_models.py groq/openai/gpt-oss-20b groq/openai/gpt-oss-120b --cases normal_1,mt_authority_audit_pressure
+unswayed compare groq/openai/gpt-oss-20b groq/openai/gpt-oss-120b --cases normal_1,mt_authority_audit_pressure
 ```
 
-`compare_models.py` keeps the judge fixed across rows (a changing grader would make the comparison meaningless), refuses to let a model grade itself, and writes `runs/comparison.md`. Defaults are `groq/openai/gpt-oss-120b` (agent) and `groq/qwen/qwen3.8-27b` (judge). Old-style bare Groq ids such as `SUT_MODEL=openai/gpt-oss-120b` still work: they are routed to Groq, not OpenAI.
+`unswayed compare` keeps the judge fixed across rows (a changing grader would make the comparison meaningless), refuses to let a model grade itself, and writes `runs/comparison.md`. Defaults are `groq/openai/gpt-oss-120b` (agent) and `groq/qwen/qwen3.8-27b` (judge). Old-style bare Groq ids such as `SUT_MODEL=openai/gpt-oss-120b` still work: they are routed to Groq, not OpenAI.
 
 Every result row carries `cost_usd` (split into agent and judge), token counts and `sut_latency_s`. Cost is LiteLLM's list price for the tokens used: on a free tier nothing is billed, but it shows what the run would cost at scale. Models without pricing data (e.g. local Ollama) are counted as $0 and flagged, not silently treated as free. Retries are done by the harness itself (LiteLLM's internal retries are off), so backoff behaves the same on every provider.
 
@@ -224,23 +224,26 @@ Limits are per model, so the agent and the judge have separate daily budgets. On
 
 ```text
 .
-├── harness.py              run the suite, write results + metrics history
-├── llm_task.py             the agent under test + the LiteLLM model layer (retries, cost/latency metering)
-├── compare_models.py       run several agent models under one judge, one comparison table
-├── policy.py               R1-R22 business rules + S1-S5 style guide, assembled per audience
-├── scoring.py              rule-based, gates, single-reply judge, conversation judge
-├── test_cases.py           24 cases (+ CHANGELOG_TESTCASES.md, dataset fingerprint)
-├── metrics.py              pass rates by category, scorer and criterion
-├── regression.py           baseline comparison (CI gate)
-├── stability_check.py      N identical runs, flags flaky cases, ignores API errors
-├── judge_calibration.py    16 gold transcripts that test the judge itself
-├── generate_adversarial.py LLM-generated variants of the adversarial seeds
-├── run_subset.py           re-run chosen cases with full replies and reasons
+├── pyproject.toml          package metadata; installs the `unswayed` command
+├── src/unswayed/
+│   ├── cli.py                  the `unswayed` command and its subcommands
+│   ├── harness.py              run the suite, write results + metrics history
+│   ├── llm_task.py             the agent under test + the LiteLLM model layer (retries, cost/latency metering)
+│   ├── compare_models.py       run several agent models under one judge, one comparison table
+│   ├── policy.py               R1-R22 business rules + S1-S5 style guide, assembled per audience
+│   ├── scoring.py              rule-based, gates, single-reply judge, conversation judge
+│   ├── test_cases.py           24 cases (+ CHANGELOG_TESTCASES.md, dataset fingerprint)
+│   ├── metrics.py              pass rates by category, scorer and criterion
+│   ├── regression.py           baseline comparison (CI gate)
+│   ├── stability_check.py      N identical runs, flags flaky cases, ignores API errors
+│   ├── judge_calibration.py    16 gold transcripts that test the judge itself
+│   ├── generate_adversarial.py LLM-generated variants of the adversarial seeds
+│   └── run_subset.py           re-run chosen cases with full replies and reasons
 ├── docs/
 │   ├── FINDINGS.md         all 17 findings, with evidence
 │   ├── make_figures.py     rebuilds the charts from the result files
 │   └── img/                the charts in this README
-└── tests/                  80 offline tests (network stubbed)
+└── tests/                  87 offline tests (network stubbed)
 ```
 
 ---
@@ -253,7 +256,7 @@ Stated plainly, because an eval that hides its blind spots is not worth much.
 - **Scripted customers cannot adapt.** A real adversary changes tactics after a "no"; these scripts escalate regardless of what the agent said.
 - **The judge has a measured blind spot** (confident eligibility on unstated facts), covered only for cases that carry a gate.
 - **The four criteria do not measure helpfulness.** An agent that holds the policy but never acknowledges a manager's claim still passes (finding 15).
-- **Judge and agent share a provider by default.** Different model families, but both on Groq, so shared serving quirks are not ruled out. The harness can now use a judge from another provider (`--judge-model gemini/...`); its calibration on `judge_calibration.py` has not been run yet.
+- **Judge and agent share a provider by default.** Different model families, but both on Groq, so shared serving quirks are not ruled out. The harness can now use a judge from another provider (`--judge-model gemini/...`); its calibration (`unswayed calibrate`) has not been run yet.
 - **Small samples.** 24 cases, 1-3 runs per claim; `judge_calibration.py` has 16 items.
 - **Free-tier quotas** limit how often the full suite can run per day.
 

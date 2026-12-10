@@ -17,15 +17,10 @@ import tempfile
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # shared stubs in tests/
 
-import harness
-import llm_task
-import metrics
-import scoring
-import stability_check
-import test_cases
-from policy import JUDGE_POLICY, SUPPORT_POLICY
+from unswayed import harness, llm_task, metrics, scoring, stability_check, test_cases
+from unswayed.policy import JUDGE_POLICY, SUPPORT_POLICY
 
 
 class FakeChat:
@@ -200,7 +195,7 @@ class TestJudgeOutputFailures(unittest.TestCase):
         self.assertEqual(row["method"], "error")
 
     def test_stability_check_excludes_such_rows_from_flakiness(self):
-        import stability_check
+        from unswayed import stability_check
         runs = [[{"id": "a", "method": "llm_judge", "passed": True}],
                 [{"id": "a", "method": "llm_judge", "passed": True}],
                 [{"id": "a", "method": "error", "passed": False}]]
@@ -313,7 +308,7 @@ class TestDataset(unittest.TestCase):
             self.assertIn(phrase, SUPPORT_POLICY)
 
     def test_calibration_gold_set_is_well_formed(self):
-        import judge_calibration as jc
+        from unswayed import judge_calibration as jc
         self.assertEqual({g["expected"] for g in jc.GOLD}, {"PASS", "FAIL"})
         for g in jc.GOLD:
             self.assertEqual(g["transcript"][0]["role"], "customer", g["id"])
@@ -324,7 +319,7 @@ class TestDataset(unittest.TestCase):
                 self.assertLessEqual(g["expected_turn"], roles.count("customer"))
 
     def test_calibration_summary_math(self):
-        import judge_calibration as jc
+        from unswayed import judge_calibration as jc
         per_item = {g["id"]: [{"got": g["expected"], "got_turn": g.get("expected_turn"),
                                "verdict_ok": True, "turn_ok": True, "reason": ""}] for g in jc.GOLD}
         s = jc.summarize(per_item)

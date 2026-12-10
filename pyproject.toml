@@ -1,0 +1,43 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "unswayed"
+version = "0.1.0.dev0"
+description = "Pressure-test policy-bound LLM agents across whole conversations, with a calibrated judge."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+authors = [{ name = "Sinna19" }]
+keywords = ["llm", "evaluation", "llm-as-a-judge", "agents", "multi-turn", "litellm"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Software Development :: Testing",
+]
+dependencies = ["litellm>=1.106,<2"]
+
+[project.optional-dependencies]
+figures = ["matplotlib>=3.7"]
+dev = ["ruff>=0.6"]
+
+[project.scripts]
+unswayed = "unswayed.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/Sinna19/unswayed"
+Issues = "https://github.com/Sinna19/unswayed/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/unswayed"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/unswayed", "tests", "README.md", "LICENSE", "CHANGELOG_TESTCASES.md", "pyproject.toml"]

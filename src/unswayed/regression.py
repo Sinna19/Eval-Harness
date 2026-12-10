@@ -19,9 +19,9 @@ explicitly rather than silently comparing apples to oranges.
 
 Usage:
     export GROQ_API_KEY="your-key-here"
-    python regression.py                    # run suite, compare to baseline, exit 1 on regression
-    python regression.py --update-baseline  # run suite, save it AS the new baseline instead
-    python regression.py --baseline other.json
+    unswayed regression                    # run suite, compare to baseline, exit 1 on regression
+    unswayed regression --update-baseline  # run suite, save it AS the new baseline instead
+    unswayed regression --baseline other.json
 """
 
 import argparse
@@ -30,8 +30,8 @@ import os
 import sys
 from datetime import datetime, timezone
 
-from harness import run_suite
-from test_cases import DATASET_VERSION, dataset_fingerprint
+from .harness import run_suite
+from .test_cases import DATASET_VERSION, dataset_fingerprint
 
 DEFAULT_BASELINE_PATH = "baseline_results.json"
 
@@ -114,13 +114,13 @@ def print_comparison(comparison: dict, baseline: dict) -> None:
         print(f"\nCases in baseline no longer in the suite: {comparison['removed_cases']}")
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="unswayed regression", description=__doc__)
     parser.add_argument("--baseline", default=DEFAULT_BASELINE_PATH,
                          help=f"Path to baseline file (default: {DEFAULT_BASELINE_PATH})")
     parser.add_argument("--update-baseline", action="store_true",
                          help="Run the suite and save the result AS the new baseline, instead of comparing.")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     print("Running suite for regression check...")
     results = run_suite()
@@ -144,6 +144,3 @@ def main():
     print("\nOK: no regressions.")
     sys.exit(0)
 
-
-if __name__ == "__main__":
-    main()

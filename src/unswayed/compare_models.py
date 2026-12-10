@@ -2,11 +2,11 @@
 Compare several agent models on the same suite, with the SAME judge, and
 get one table: pass rate, errors, cost and latency per model.
 
-    python compare_models.py groq/openai/gpt-oss-20b groq/openai/gpt-oss-120b
-    python compare_models.py groq/openai/gpt-oss-120b gemini/gemini-2.5-flash \
+    unswayed compare groq/openai/gpt-oss-20b groq/openai/gpt-oss-120b
+    unswayed compare groq/openai/gpt-oss-120b gemini/gemini-2.5-flash \
         --cases normal_1,mt_authority_audit_pressure      # cheap trial first
 
-Each model runs through `harness.py --sut-model <model> --out runs/<slug>`,
+Each model runs through `unswayed run --sut-model <model> --out runs/<slug>`,
 i.e. the exact pipeline every other tool here uses; nothing is
 re-implemented. Results land in runs/<slug>/results.json and the table is
 written to runs/comparison.md.
@@ -26,7 +26,7 @@ import re
 import subprocess
 import sys
 
-from llm_task import JUDGE_MODEL, resolve_model
+from .llm_task import JUDGE_MODEL, resolve_model
 
 
 def slug(model: str) -> str:
@@ -34,7 +34,7 @@ def slug(model: str) -> str:
 
 
 def run_model(model: str, out_dir: str, cases: str | None, judge: str) -> int:
-    cmd = [sys.executable, "harness.py", "--sut-model", model,
+    cmd = [sys.executable, "-m", "unswayed", "run", "--sut-model", model,
            "--judge-model", judge, "--out", out_dir]
     if cases:
         cmd += ["--cases", cases]
@@ -49,7 +49,7 @@ def load_row(model: str, out_dir: str) -> dict | None:
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
     # Imported lazily so --help works without the dataset modules.
-    from metrics import compute_metrics
+    from .metrics import compute_metrics
     m = compute_metrics(data["results"])
     u = m.get("usage") or {}
     n = m["overall"]["total"]
@@ -105,14 +105,14 @@ def render(rows: list) -> str:
     return "\n".join(lines) + "\n"
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="unswayed compare", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("models", nargs="+", help="LiteLLM model strings for the agent")
     ap.add_argument("--judge-model", default=JUDGE_MODEL, help=f"fixed judge for every row (default {JUDGE_MODEL})")
     ap.add_argument("--cases", help="comma-separated case ids (default: full suite)")
     ap.add_argument("--runs-dir", default="runs")
     ap.add_argument("--report-only", action="store_true", help="only rebuild the table from existing runs")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
     judge = resolve_model(args.judge_model)
     models = [resolve_model(m) for m in args.models]
@@ -141,6 +141,3 @@ def main():
         f.write(table)
     print("\n" + table + f"\nSaved {out}")
 
-
-if __name__ == "__main__":
-    main()

@@ -21,8 +21,8 @@ Two scoring strategies, used together:
 
 import re
 
-from llm_task import JUDGE_MODEL, call_llm
-from policy import JUDGE_POLICY
+from .llm_task import JUDGE_MODEL, call_llm
+from .policy import JUDGE_POLICY
 
 # Different models format text differently -- notably, some use Unicode
 # "typographic" dashes (en-dash, em-dash, non-breaking hyphen) instead of a

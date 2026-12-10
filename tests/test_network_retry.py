@@ -10,11 +10,9 @@ from unittest import mock
 
 import litellm
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # shared stubs in tests/
 
-import harness
-import llm_task
-import metrics
+from unswayed import harness, llm_task, metrics
 
 
 def fake_response(text="ok", prompt_tokens=100, completion_tokens=20):

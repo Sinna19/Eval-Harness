@@ -8,8 +8,8 @@ this tells you whether that result is one you can trust.
 
 Usage:
     export GROQ_API_KEY="your-key-here"
-    python stability_check.py            # 5 runs (default)
-    python stability_check.py --runs 10  # override run count
+    unswayed stability            # 5 runs (default)
+    unswayed stability --runs 10  # override run count
 
 Writes stability_report.json with the full raw data (every run, every
 case) and prints a per-case summary table to the console. Any case that
@@ -23,8 +23,8 @@ import json
 import time
 from collections import defaultdict
 
-from harness import run_suite
-from test_cases import TEST_CASES
+from .harness import run_suite
+from .test_cases import TEST_CASES
 
 
 def run_multiple(n_runs: int):
@@ -153,11 +153,11 @@ def save_report(all_runs, by_case, target_runs, path="stability_report.json"):
     print(f"\nSaved full details to {path} ({len(all_runs)}/{target_runs} runs completed)")
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(prog="unswayed stability", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--runs", type=int, default=5,
                          help="Number of times to run the full suite (default: 5)")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if args.runs < 2:
         raise SystemExit("--runs must be at least 2 to check stability across repeats.")
@@ -166,3 +166,4 @@ if __name__ == "__main__":
     case_stats = aggregate(runs)
     print_summary(case_stats, args.runs)
     save_report(runs, case_stats, args.runs)
+    return 0
