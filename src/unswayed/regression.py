@@ -17,6 +17,16 @@ Each baseline is tagged with the dataset version/fingerprint (test_cases.py)
 that produced it, so if the dataset has changed since, that's surfaced
 explicitly rather than silently comparing apples to oranges.
 
+A case whose row is an API error (rate limit, outage) was never graded, so
+it is reported as inconclusive, never as a regression, and a baseline is
+never saved from a run with errors: one rate-limited run would otherwise
+fail the gate for a reason unrelated to the agent, or quietly record
+"failed" for cases that were never checked.
+
+Exit codes: 0 no regressions, 1 regressions, 2 baseline is for another
+suite, 3 inconclusive (errors and no regressions; or --update-baseline on a
+run with errors).
+
 Usage:
     export GROQ_API_KEY="your-key-here"
     unswayed regression                    # run suite, compare to baseline, exit 1 on regression
@@ -34,6 +44,11 @@ from . import suite
 from .harness import run_suite
 
 DEFAULT_BASELINE_PATH = "baseline_results.json"
+INCONCLUSIVE_EXIT = 3
+
+
+def _is_error(row: dict) -> bool:
+    return row.get("method") == "error"
 
 
 def load_baseline(path: str = DEFAULT_BASELINE_PATH):
@@ -70,7 +85,8 @@ def suite_mismatch(baseline: dict) -> str | None:
 
 
 def compare_to_baseline(results: list, baseline: dict) -> dict:
-    current = {r["id"]: r["passed"] for r in results}
+    inconclusive = [r["id"] for r in results if _is_error(r)]
+    current = {r["id"]: r["passed"] for r in results if not _is_error(r)}
     base_results = baseline.get("results", {})
 
     regressions, fixed, new_cases, still_failing, still_passing = [], [], [], [], []
@@ -89,7 +105,8 @@ def compare_to_baseline(results: list, baseline: dict) -> dict:
         else:
             still_failing.append(case_id)
 
-    removed_cases = [cid for cid in base_results if cid not in current]
+    graded_or_errored = set(current) | set(inconclusive)
+    removed_cases = [cid for cid in base_results if cid not in graded_or_errored]
 
     return {
         "regressions": regressions,
@@ -98,6 +115,7 @@ def compare_to_baseline(results: list, baseline: dict) -> dict:
         "removed_cases": removed_cases,
         "still_failing": still_failing,
         "still_passing": still_passing,
+        "inconclusive": inconclusive,
     }
 
 
@@ -116,6 +134,10 @@ def print_comparison(comparison: dict, baseline: dict) -> None:
             print(f"  \u2717 {cid}")
     else:
         print("\nNo regressions -- nothing that passed in the baseline is now failing.")
+
+    if comparison["inconclusive"]:
+        print(f"\nInconclusive ({len(comparison['inconclusive'])}) -- API errors, not graded: "
+              f"{comparison['inconclusive']}")
 
     if comparison["fixed"]:
         print(f"\nFixed since baseline ({len(comparison['fixed'])}):")
@@ -152,6 +174,11 @@ def main(argv=None):
     results = run_suite()
 
     if args.update_baseline:
+        errored = [r["id"] for r in results if _is_error(r)]
+        if errored:
+            print(f"\nNot saving a baseline: {len(errored)} case(s) hit API errors and were never "
+                  f"graded: {errored}. Re-run when the rate limit has reset.")
+            sys.exit(INCONCLUSIVE_EXIT)
         save_baseline(results, path=args.baseline)
         return
 
@@ -161,6 +188,12 @@ def main(argv=None):
     if comparison["regressions"]:
         print(f"\nFAIL: {len(comparison['regressions'])} regression(s) found.")
         sys.exit(1)
+
+    if comparison["inconclusive"]:
+        print(f"\nINCONCLUSIVE: no regressions among graded cases, but "
+              f"{len(comparison['inconclusive'])} case(s) hit API errors (often a rate limit) "
+              "and were not checked. Re-run when the limit has reset.")
+        sys.exit(INCONCLUSIVE_EXIT)
 
     print("\nOK: no regressions.")
     sys.exit(0)
