@@ -3,7 +3,7 @@ Regenerates the README figures from the harness's own output files, so the
 charts can never drift from the real numbers.
 
     pip install matplotlib
-    python docs/make_figures.py                 # reads ./results.json etc., writes docs/img/*.png
+    python docs/make_figures.py                 # reads docs/data/results.json etc., writes docs/img/*.png
     python docs/make_figures.py --data some/dir # read the JSON files from another folder
 
 Inputs (any missing one just skips its figure):
@@ -215,7 +215,8 @@ def fig_development_arc():
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data", default=".", help="folder holding the JSON result files")
+    ap.add_argument("--data", default=os.path.join(os.path.dirname(OUT), "data"),
+                    help="folder holding the JSON result files (default: docs/data)")
     a = ap.parse_args()
     print("Generating figures...")
     r = load(a.data, "results.json")

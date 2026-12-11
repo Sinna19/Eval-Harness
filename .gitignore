@@ -11,3 +11,13 @@ build/
 dist/
 *.egg-info/
 .claude/settings.local.json
+
+# outputs of live runs written to the current folder (the committed evidence
+# behind the README lives in docs/data/; baseline_results.json stays tracked)
+/results.json
+/results.csv
+/metrics_history.json
+/stability_report.json
+/subset_log.json
+/judge_calibration_report.json
+/generated_adversarial_results.json

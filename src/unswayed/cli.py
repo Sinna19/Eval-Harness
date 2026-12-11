@@ -11,7 +11,8 @@
 
 --suite FILE runs your own YAML suite instead of the built-in one:
 
-    unswayed run --suite examples/eu261/suite.yaml
+    unswayed init                                 copy the EU261 example to ./suite.yaml
+    unswayed run --suite suite.yaml
     unswayed validate examples/eu261/suite.yaml   check a suite file, no API calls
 
 --sut-model and --judge-model work with every command. Run
@@ -34,6 +35,7 @@ COMMANDS = {
     "stability": ("stability_check", "repeat the suite and flag cases that flip"),
     "compare": ("compare_models", "run several agent models under one fixed judge"),
     "adversarial": ("generate_adversarial", "generate and run variants of the adversarial cases"),
+    "init": ("init_suite", "copy an example suite to ./suite.yaml to start your own"),
     "validate": ("suite", "check a YAML suite file and print what it contains (no API calls)"),
 }
 
@@ -75,8 +77,9 @@ def _apply_model_options(command: str, args: list) -> list:
 
 
 # Commands that ignore --suite: calibrate grades the judge on its own
-# built-in gold transcripts, and validate takes the file as its argument.
-NO_SUITE_OPTION = {"calibrate", "validate"}
+# built-in gold transcripts, validate takes the file as its argument, and
+# init writes a suite rather than reading one.
+NO_SUITE_OPTION = {"calibrate", "validate", "init"}
 
 
 def _apply_suite_option(command: str, args: list) -> list:
