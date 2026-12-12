@@ -98,6 +98,10 @@ hook in its own commit and say why.
 
 ## Agent skills
 
+The skills live in `.agents/skills/` and a copy in `.claude/skills/` (which Claude
+Code reads). `npx skills update` updates only the first, so update with
+`npx skills update && bash scripts/sync-skills.sh`.
+
 ### Issue tracker
 
 Issues live in GitHub Issues on Sinna19/unswayed, via the `gh` CLI. See `docs/agents/issue-tracker.md`.
