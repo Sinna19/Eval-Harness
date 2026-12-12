@@ -95,3 +95,13 @@ hook in its own commit and say why.
 4. Fill in `.github/pull_request_template.md`, including what was **not** tested
    (for example "no live run").
 5. One goal per PR. Note any dependency on another open PR.
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues on Sinna19/unswayed, via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root, created when first needed. See `docs/agents/domain.md`.
