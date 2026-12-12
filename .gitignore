@@ -21,3 +21,4 @@ dist/
 /subset_log.json
 /judge_calibration_report.json
 /generated_adversarial_results.json
+.venv/

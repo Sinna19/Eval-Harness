@@ -95,3 +95,17 @@ hook in its own commit and say why.
 4. Fill in `.github/pull_request_template.md`, including what was **not** tested
    (for example "no live run").
 5. One goal per PR. Note any dependency on another open PR.
+
+## Agent skills
+
+The skills live in `.agents/skills/` and a copy in `.claude/skills/` (which Claude
+Code reads). `npx skills update` updates only the first, so update with
+`npx skills update && bash scripts/sync-skills.sh`.
+
+### Issue tracker
+
+Issues live in GitHub Issues on Sinna19/unswayed, via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root, created when first needed. See `docs/agents/domain.md`.
